@@ -92,7 +92,8 @@ def get_cpu_temp():
     except Exception:
         pass
 
-    return 45.0
+    # No readable sensor (common on virtual machines)
+    return None
 
 def get_gpu_stats():
     """Queries NVIDIA GPU stats via nvidia-smi if present."""
@@ -133,14 +134,16 @@ class TelemetryCollector:
                 "Children": [
                     {"Text": "CPU Total", "Value": f"{cpu_pct:.1f} %", "Children": []}
                 ]
-            },
-            {
+            }
+        ]
+
+        if cpu_temp is not None:
+            cpu_children.append({
                 "Text": "Temperatures",
                 "Children": [
                     {"Text": "CPU Package", "Value": f"{cpu_temp:.1f} °C", "Children": []}
                 ]
-            }
-        ]
+            })
 
         ram_children = [
             {

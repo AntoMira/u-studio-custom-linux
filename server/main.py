@@ -1070,14 +1070,11 @@ class StreamDeckApp:
         except Exception:
             pass
 
-        if temp_val is None:
-            temp_val = 45.0 # Fallback baseline temp if no sensor file accessible
-
         return {
             "pc_name": "LOCALHOST",
             "cpu_usage": round(cpu_usage, 1),
             "ram_usage": round(mem_usage, 1),
-            "cpu_temp": round(temp_val, 1)
+            "cpu_temp": round(temp_val, 1) if temp_val is not None else None
         }
 
     def run_pc_monitor_daemon(self):

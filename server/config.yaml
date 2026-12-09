@@ -127,6 +127,12 @@ mqtt:
 #       - "tasmota_sensors": One key with up to 4 MQTT temperature sensors in a 2x2 grid (temperature + humidity each).
 #                            Needs 'sensors: [{label, topic}, ...]'; optional 'offline_minutes' (default 80): older readings show OFFLINE.
 #                            Last values are stored (.cache/mqtt_state.json) so hourly sensors survive restarts; arrows show warming/cooling.
+#       - "clock_date"     : Clock with weekday, big HH:MM and date (e.g. QUARTA-FEIRA / 12:34 / 09 DEZ 2026), redrawn each minute.
+#       - "time_bars"      : Five vertical bars filling from the bottom, labeled m (minute), h (hour), s (week),
+#                            m (month), a (year); HH:MM, weekday and date below.
+#       - "time_progress"  : Four concentric rounded squares that complete clockwise from the top: day of the year
+#                            (outer, cyan), day of the month (lime), hour of the day (amber), minute (inner, magenta);
+#                            HH:MM and the day of the month in the center.
 #       - "currency_rates" : Up to 3 quotes (e.g. USD-BRL, EUR-BRL, BTC-BRL) from the free AwesomeAPI, with price,
 #                            daily variation and an up/down arrow. Needs 'pairs'; optional 'poll_interval' (60) and
 #                            'offline_minutes' (15). Last quotes are stored in .cache/rates_state.json. Tap to refresh.
@@ -262,7 +268,12 @@ buttons:
       - {label: "Antonio",  topic: "tele/Antonio/SENSOR"}
       - {label: "Corredor", topic: "tele/Corredor/SENSOR"}
 
-  - index: 10
+  - index: 12
+    device_type: "widget"
+    action_type: "time_bars"         # 5 bars (m h s m a) + clock/date. Alternative: "time_progress" (concentric rings)
+    label: "Tempo"
+
+  - index: 11
     device_type: "widget"
     action_type: "currency_rates"    # USD / EUR / BTC quotes in BRL (free AwesomeAPI)
     label: "Cotacao"
@@ -270,7 +281,7 @@ buttons:
     poll_interval: 60                # seconds between queries (min 30)
     offline_minutes: 15              # no successful query for longer than this -> OFFLINE
 
-  - index: 12
+  - index: 10
     device_type: "widget"
     action_type: "flight_radar"
     label: "Radar"

@@ -12,6 +12,8 @@ This project is a highly customizable, local Python-based controller for the **U
 7.  Show Tasmota MQTT sensors (temperature, humidity) and power consumption.
 8.  Show airplanes and helicopters flying near home (free [adsb.fi](https://adsb.fi) ADS-B API).
 9.  Show USD / EUR / BTC quotes in BRL with daily variation arrows (free [AwesomeAPI](https://docs.awesomeapi.com.br/api-de-moedas), no key).
+10. Show up to 4 MQTT temperature sensors on a single key (2x2 grid) with warming/cooling arrows and OFFLINE detection.
+11. Time widgets: five progress bars (minute, hour, week, month, year), concentric progress rings, and a clock with weekday and date.
 
 For developers and off-grid testing, the application includes a robust **Simulator Mode** that allows you to emulate button clicks from your console and writes visual screens directly to a local directory for preview.
 
@@ -34,6 +36,10 @@ Images rendered by the app itself in Simulator Mode (sample data).
 **Flight radar** (`flight_radar`): clear sky, then two screens per flight (LATAM, GOL, a helicopter), and an emergency squawk.
 
 ![Flight radar](assets/widgets/flight_radar.png)
+
+**Sensor grid, currency rates and time widgets** (left to right): `tasmota_sensors`, `currency_rates`, `time_bars`, `time_progress`, `clock_date`.
+
+![Sensor grid, rates and time widgets](assets/widgets/new_widgets.png)
 
 ---
 
@@ -209,6 +215,46 @@ Weather conditions map directly to clean geometric vector drawings (white on the
 * **`thunderstorm`**: Cloud silhouette with a center lightning bolt.
 * **`snow`**: Cloud silhouette with delicate snowflake crosses.
 * **`mist`**: Layered horizontal fog/breeze lines.
+
+---
+
+## 🌡️ Sensor Grid, 💱 Currency Rates & 🕒 Time Widgets
+
+### Multi-sensor grid (`action_type: tasmota_sensors`)
+Up to 4 MQTT temperature sensors (temperature + humidity) on one key, in a 2x2 grid. Temperatures use the color scale below; an orange ▲ / blue ▼ shows whether a room is warming or cooling compared with the previous reading (steady = no arrow).
+
+```yaml
+- index: 9
+  device_type: "widget"
+  action_type: "tasmota_sensors"
+  label: "Casa"
+  offline_minutes: 80        # no report for longer than this -> OFFLINE (many sensors report only hourly)
+  sensors:
+    - {label: "Sala",   topic: "tele/Sala/SENSOR"}
+    - {label: "Quarto", topic: "tele/Quarto/SENSOR"}
+```
+
+Last readings and a 6 h history are stored in `server/.cache/mqtt_state.json`, so hourly sensors keep showing their value after a service restart. MQTT topics are case-sensitive.
+
+### Currency rates (`action_type: currency_rates`)
+Up to 3 quotes from the free [AwesomeAPI](https://docs.awesomeapi.com.br/api-de-moedas) (no key): price, daily variation and a green ▲ / red ▼ arrow. Polling is skipped while the screen is off; a tap refreshes right away. After `offline_minutes` (default 15) without a successful query the key shows `OFFLINE` with dimmed values; the last quotes are kept in `server/.cache/rates_state.json`.
+
+```yaml
+- index: 11
+  device_type: "widget"
+  action_type: "currency_rates"
+  label: "Cotacao"
+  pairs: ["USD-BRL", "EUR-BRL", "BTC-BRL"]   # "BASE-QUOTE", up to 3
+  poll_interval: 60
+  offline_minutes: 15
+```
+
+### Time widgets
+All use the `TIMEZONE` from `.env` and are redrawn once a minute.
+
+* `time_bars`: five bars filling from the bottom, labeled **m** (minute), **h** (hour), **s** (week), **m** (month) and **a** (year), with micro divisions (minute every 15, hour every 1 with a double-height mark at noon, week every day, month every 7 days, year every month). Below: HH:MM, the day of the month and the weekday.
+* `time_progress`: four concentric rounded squares completing clockwise from the top (day of the year, day of the month, hour, minute) with HH:MM and the day in the center.
+* `clock_date`: weekday, large HH:MM and the date.
 
 ---
 

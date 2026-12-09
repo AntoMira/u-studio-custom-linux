@@ -5,7 +5,8 @@ import threading
 import asyncio
 from datetime import datetime
 import math
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+import calendar
+from PIL import Image, ImageDraw, ImageFont, ImageOps, ImageChops
 import unicodedata
 from flight_service import compass_point as compass_point_pt
 
@@ -1035,6 +1036,168 @@ class DeckManager:
                 self._draw_vertical_arrow(draw, x + 8, by + 3, trend > 0, (255, 150, 60) if trend > 0 else (90, 200, 255), h=15)
         return img
 
+    WEEKDAYS_PT = ["SEGUNDA-FEIRA", "TERCA-FEIRA", "QUARTA-FEIRA", "QUINTA-FEIRA", "SEXTA-FEIRA", "SABADO", "DOMINGO"]
+    MONTHS_PT = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
+
+    def render_clock_date(self, now: datetime, label: str = "") -> Image.Image:
+        """One 196x196 key with the weekday, a big HH:MM and the date (Portuguese names)."""
+        w = h = 196
+        img = Image.new("RGB", (w, h), (18, 22, 30))
+        draw = ImageDraw.Draw(img)
+        accent = (120, 190, 255) if now.weekday() < 5 else (255, 170, 90)   # weekend in orange
+        self._draw_centered(draw, 14, self.WEEKDAYS_PT[now.weekday()], self._fit_font(draw, self.WEEKDAYS_PT[now.weekday()], 180, 22, min_size=14), accent)
+        time_txt = now.strftime("%H:%M")
+        font_t = self._fit_font(draw, time_txt, 184, 80, min_size=40)
+        tw = draw.textlength(time_txt, font=font_t)
+        draw.text(((w - tw) / 2, 48), time_txt, fill=(245, 248, 252), font=font_t)
+        draw.line([(48, 138), (w - 48, 138)], fill=(50, 58, 74), width=2)
+        date_txt = f"{now.day:02d} {self.MONTHS_PT[now.month - 1]} {now.year}"
+        self._draw_centered(draw, 150, date_txt, self._fit_font(draw, date_txt, 180, 26, min_size=16), (190, 198, 212))
+        return img
+
+    @staticmethod
+    def _rounded_square_path(cx: float, cy: float, a: float, r: float, steps: int = 14) -> list:
+        """Points of a rounded square outline (half-size a, corner radius r), clockwise from the top center."""
+        pts = [(cx, cy - a)]
+        corners = [(cx + a - r, cy - a + r, -90), (cx + a - r, cy + a - r, 0),
+                   (cx - a + r, cy + a - r, 90), (cx - a + r, cy - a + r, 180)]
+        for ccx, ccy, start in corners:
+            for k in range(steps + 1):
+                ang = math.radians(start + 90.0 * k / steps)
+                pts.append((ccx + r * math.cos(ang), ccy + r * math.sin(ang)))
+        pts.append((cx, cy - a))
+        return pts
+
+    @staticmethod
+    def _path_prefix(pts: list, frac: float) -> list:
+        """The first `frac` (0..1) of a polyline, measured by length."""
+        lens = [math.dist(pts[k], pts[k + 1]) for k in range(len(pts) - 1)]
+        target = sum(lens) * max(0.0, min(1.0, frac))
+        out, acc = [pts[0]], 0.0
+        for k, seg in enumerate(lens):
+            if acc + seg >= target:
+                t = (target - acc) / seg if seg else 0
+                out.append((pts[k][0] + (pts[k + 1][0] - pts[k][0]) * t, pts[k][1] + (pts[k + 1][1] - pts[k][1]) * t))
+                return out
+            acc += seg
+            out.append(pts[k + 1])
+        return out
+
+    def render_time_progress(self, now: datetime) -> Image.Image:
+        """
+        One 196x196 key with four concentric rounded squares (rings), each completing clockwise from the top:
+        day of the year (outer, cyan), day of the month (lime), hour of the day (amber) and
+        minute of the hour (inner, magenta). The center shows HH:MM and the day of the month (in the ring's color).
+        """
+        k = 4                                   # supersampling for smooth strokes
+        size = 196 * k
+        img = Image.new("RGB", (size, size), (12, 15, 22))
+        draw = ImageDraw.Draw(img)
+        year_days = 366 if calendar.isleap(now.year) else 365
+        month_days = calendar.monthrange(now.year, now.month)[1]
+        day_frac = (now.hour * 60 + now.minute) / 1440.0
+        rings = [  # (color, progress)
+            ((40, 200, 235), (now.timetuple().tm_yday - 1 + day_frac) / year_days),
+            ((150, 225, 70), (now.day - 1 + day_frac) / month_days),
+            ((255, 205, 50), day_frac),
+            ((255, 70, 150), now.minute / 60.0),
+        ]
+        width, step, c = 4, 7, 98
+        radii = [24, 18, 12, 7]
+        for n, (color, prog) in enumerate(rings):
+            a = 68 - n * step
+            pts = [(x * k, y * k) for x, y in self._rounded_square_path(c, c, a, radii[n])]
+            draw.line(pts, fill=tuple(int(v * 0.2) for v in color), width=width * k, joint="curve")
+            done = self._path_prefix(pts, prog)
+            if len(done) > 1:
+                draw.line(done, fill=color, width=width * k, joint="curve")
+                for ex, ey in (done[0], done[-1]):   # round caps
+                    rr = width * k / 2
+                    draw.ellipse([ex - rr, ey - rr, ex + rr, ey + rr], fill=color)
+        img = img.resize((196, 196), Image.LANCZOS)
+        draw = ImageDraw.Draw(img)
+        time_txt = now.strftime("%H:%M")
+        font_t = self._fit_font(draw, time_txt, 78, 28, min_size=18)
+        self._draw_centered(draw, 64, time_txt, font_t, (245, 248, 252))
+        day_txt = f"{now.day}"
+        font_d = self._fit_font(draw, day_txt, 68, 32, min_size=20)
+        self._draw_centered(draw, 97, day_txt, font_d, rings[1][0])   # same color as the day-of-month ring
+        return img
+
+    WEEKDAYS_SHORT_PT = ["SEG", "TER", "QUA", "QUI", "SEX", "SAB", "DOM"]
+
+    def render_time_bars(self, now: datetime) -> Image.Image:
+        """
+        One 196x196 key with five vertical bars filling from the bottom: m (minute of the hour), h (hour of the
+        day), s (week: day of the week), m (month: day of the month) and a (year: day of the year).
+        Thin divisions mark minute/15, hour, weekday, month week and year month. Below them: HH:MM on the left, day of the month over the weekday on the right.
+        """
+        k = 4
+        W = 196 * k
+        img = Image.new("RGB", (W, W), (12, 15, 22))
+        year_days = 366 if calendar.isleap(now.year) else 365
+        month_days = calendar.monthrange(now.year, now.month)[1]
+        day_frac = (now.hour * 60 + now.minute) / 1440.0
+        bars = [  # (letter, color, progress)
+            ("m", (70, 140, 255), now.minute / 60.0),
+            ("h", (255, 205, 50), day_frac),
+            ("s", (255, 130, 60), (now.weekday() + day_frac) / 7.0),
+            ("m", (150, 225, 70), (now.day - 1 + day_frac) / month_days),
+            ("a", (160, 110, 255), (now.timetuple().tm_yday - 1 + day_frac) / year_days),
+        ]
+        bar_w, gap, top, bar_h = 28, 9, 10, 108
+        x0 = (196 - (5 * bar_w + 4 * gap)) // 2
+        for n, (letter, color, prog) in enumerate(bars):
+            x = x0 + n * (bar_w + gap)
+            track = Image.new("L", (W, W), 0)
+            ImageDraw.Draw(track).rounded_rectangle([x * k, top * k, (x + bar_w) * k - 1, (top + bar_h) * k - 1], radius=0, fill=255)
+            img.paste(Image.new("RGB", (W, W), tuple(int(c * 0.2) for c in color)), (0, 0), track)
+            fill_h = bar_h * max(0.0, min(1.0, prog))
+            if fill_h > 0:
+                region = Image.new("L", (W, W), 0)
+                ImageDraw.Draw(region).rectangle([x * k, int((top + bar_h - fill_h) * k), (x + bar_w) * k, (top + bar_h) * k], fill=255)
+                img.paste(Image.new("RGB", (W, W), color), (0, 0), ImageChops.multiply(track, region))
+        # Micro divisions (thin gaps in the background color): minute every 15, hour every 1, week every day,
+        # month every 7 days, year every month.
+        month_starts = [sum(calendar.monthrange(now.year, m)[1] for m in range(1, mm)) / year_days for mm in range(2, 13)]
+        ticks = [
+            [q / 4 for q in range(1, 4)],
+            [h / 24 for h in range(1, 24)],
+            [d / 7 for d in range(1, 7)],
+            [d / month_days for d in range(7, month_days, 7)],
+            month_starts,
+        ]
+        tick_draw = ImageDraw.Draw(img)
+        for n, fracs in enumerate(ticks):
+            x = x0 + n * (bar_w + gap)
+            for f in fracs:
+                y = int((top + bar_h * (1 - f)) * k)
+                half = 4 if (n == 1 and abs(f - 0.5) < 1e-9) else 2   # noon divider on the hour bar is twice as thick
+                tick_draw.rectangle([x * k, y - half, (x + bar_w) * k, y + half], fill=(12, 15, 22))
+        img = img.resize((196, 196), Image.LANCZOS)
+        draw = ImageDraw.Draw(img)
+        font_l = ImageFont.load_default(size=17)
+        for n, (letter, color, _) in enumerate(bars):
+            cx = x0 + n * (bar_w + gap) + bar_w / 2
+            lw = draw.textlength(letter, font=font_l)
+            draw.text((cx - lw / 2, top + bar_h + 3), letter, fill=color, font=font_l)
+        time_txt = now.strftime("%H:%M")
+        font_t = self._fit_font(draw, time_txt, 104, 40, min_size=20)
+        wd = self.WEEKDAYS_SHORT_PT[now.weekday()]
+        day_txt = f"{now.day:02d}"
+        font_w = ImageFont.load_default(size=17)
+        font_d = ImageFont.load_default(size=28)
+        # Clock + (day over weekday) are centered together horizontally.
+        time_w = draw.textlength(time_txt, font=font_t)
+        col_w = max(draw.textlength(wd, font=font_w), draw.textlength(day_txt, font=font_d))
+        gap_x = 20
+        start = (196 - (time_w + gap_x + col_w)) / 2
+        draw.text((start, 142), time_txt, fill=(245, 248, 252), font=font_t)
+        col_cx = start + time_w + gap_x + col_w / 2
+        draw.text((col_cx - draw.textlength(day_txt, font=font_d) / 2, 138), day_txt, fill=(150, 225, 70), font=font_d)   # same color as the month bar
+        draw.text((col_cx - draw.textlength(wd, font=font_w) / 2, 166), wd, fill=(255, 130, 60) if now.weekday() >= 5 else (170, 180, 195), font=font_w)
+        return img
+
     @staticmethod
     def _fmt_rate(value: float) -> str:
         """Brazilian number format: 5,71 / 6,20 / 412,3 mil."""
@@ -1064,6 +1227,7 @@ class DeckManager:
         font_pct = ImageFont.load_default(size=15)
         dim = 0.5 if offline else 1.0
         up_c, down_c = (80, 200, 120), (235, 100, 100)
+        cx_val = 128   # values are centered in the area right of the name/variation column
         for i, r in enumerate(rows):
             y0 = top + i * row_h
             draw.rounded_rectangle([3, y0 + 2, w - 4, y0 + row_h - 3], radius=8, fill=(28, 34, 46))
@@ -1073,9 +1237,9 @@ class DeckManager:
                 draw.text((w - 12 - draw.textlength("--", font=font_name), y0 + row_h // 2 - 10), "--", fill=(90, 98, 112), font=font_name)
                 continue
             txt = self._fmt_rate(bid)
-            font_v = self._fit_font(draw, txt, 100, 30, min_size=18)
+            font_v = self._fit_font(draw, txt, 112, 30, min_size=18)
             col = tuple(int(c * dim) for c in (245, 248, 252))
-            draw.text((w - 12 - draw.textlength(txt, font=font_v), y0 + (row_h - 30) // 2 - 1), txt, fill=col, font=font_v)
+            draw.text((cx_val - draw.textlength(txt, font=font_v) / 2, y0 + (row_h - 30) // 2 - 1), txt, fill=col, font=font_v)
             if pct is not None:
                 c = tuple(int(x * dim) for x in (up_c if pct >= 0 else down_c))
                 ptxt = f"{abs(pct):.2f}%".replace(".", ",")

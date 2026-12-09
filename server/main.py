@@ -128,6 +128,7 @@ class StreamDeckApp:
 
         self._weather_panel_signature = None
         self._temp_grid_signatures = {}
+        self._clock_date_signatures = {}
         self.rates_service = None
         self.rates_index = None
         self.rates_refresh = threading.Event()
@@ -388,6 +389,24 @@ class StreamDeckApp:
             if sig != self._temp_grid_signatures.get(index):
                 self._temp_grid_signatures[index] = sig
                 self.deck_mgr.show_button_image(index, self.deck_mgr.render_temp_grid(label, readings), sim_name=f"temp_grid_{index}.png")
+        elif device_type == "widget" and config.get("action_type") == "time_bars":
+            now = datetime.now(self.timezone)
+            sig = now.strftime("%Y-%m-%d %H:%M")
+            if sig != self._clock_date_signatures.get(index):
+                self._clock_date_signatures[index] = sig
+                self.deck_mgr.show_button_image(index, self.deck_mgr.render_time_bars(now), sim_name=f"time_bars_{index}.png")
+        elif device_type == "widget" and config.get("action_type") == "time_progress":
+            now = datetime.now(self.timezone)
+            sig = now.strftime("%Y-%m-%d %H:%M")
+            if sig != self._clock_date_signatures.get(index):
+                self._clock_date_signatures[index] = sig
+                self.deck_mgr.show_button_image(index, self.deck_mgr.render_time_progress(now), sim_name=f"time_progress_{index}.png")
+        elif device_type == "widget" and config.get("action_type") == "clock_date":
+            now = datetime.now(self.timezone)
+            sig = now.strftime("%Y-%m-%d %H:%M")
+            if sig != self._clock_date_signatures.get(index):
+                self._clock_date_signatures[index] = sig
+                self.deck_mgr.show_button_image(index, self.deck_mgr.render_clock_date(now, label), sim_name=f"clock_date_{index}.png")
         elif device_type == "widget" and config.get("action_type") == "currency_rates":
             if self.rates_service:
                 quotes, fetched_at = self.rates_service.snapshot()
@@ -612,7 +631,7 @@ class StreamDeckApp:
                             )
                     elif not self.deck_mgr.screen_on:
                         continue  # screen off: skip weather/sensor fetches
-                    elif device_type == "widget" and config.get("action_type") in ("weather", "weather_forecast", "weather_forecast+1", "weather_panel", "weather_graph", "tasmota_sensor", "mqtt_temp", "tasmota_sensors", "temp_grid", "currency_rates", "tasmota_power", "mqtt_power"):
+                    elif device_type == "widget" and config.get("action_type") in ("weather", "weather_forecast", "weather_forecast+1", "weather_panel", "weather_graph", "tasmota_sensor", "mqtt_temp", "tasmota_sensors", "temp_grid", "currency_rates", "clock_date", "time_progress", "time_bars", "tasmota_power", "mqtt_power"):
                         self.update_button_state(index)
                 # Poll every dynamic sync interval configured by user
                 time.sleep(self.state_sync_interval)

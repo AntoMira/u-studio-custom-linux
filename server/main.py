@@ -22,6 +22,7 @@ from deck_manager import DeckManager
 from weather_service import WeatherService
 from flight_service import FlightService, FlightRotation
 from mqtt_service import MqttService
+from rates_service import RatesService
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -127,6 +128,10 @@ class StreamDeckApp:
 
         self._weather_panel_signature = None
         self._temp_grid_signatures = {}
+        self.rates_service = None
+        self.rates_index = None
+        self.rates_refresh = threading.Event()
+        self._rates_signature = None
         self._weather_graph_signature = None
 
         # Flight radar widget (action_type: flight_radar), set up in start()
@@ -383,6 +388,18 @@ class StreamDeckApp:
             if sig != self._temp_grid_signatures.get(index):
                 self._temp_grid_signatures[index] = sig
                 self.deck_mgr.show_button_image(index, self.deck_mgr.render_temp_grid(label, readings), sim_name=f"temp_grid_{index}.png")
+        elif device_type == "widget" and config.get("action_type") == "currency_rates":
+            if self.rates_service:
+                quotes, fetched_at = self.rates_service.snapshot()
+                offline = (not fetched_at) or (time.time() - fetched_at) > float(config.get("offline_minutes", 15)) * 60
+                rows = []
+                for pair in self.rates_service.pairs[:3]:
+                    q = quotes.get(pair, {})
+                    rows.append({"name": pair.split("-")[0], "bid": q.get("bid"), "pct": q.get("pct")})
+                sig = (tuple((r["name"], r["bid"], r["pct"]) for r in rows), offline)
+                if sig != self._rates_signature:
+                    self._rates_signature = sig
+                    self.deck_mgr.show_button_image(index, self.deck_mgr.render_rates(label, rows, offline), sim_name=f"rates_{index}.png")
         elif device_type == "widget" and config.get("action_type") in ("tasmota_power", "mqtt_power"):
             topic = config.get("topic") or config.get("mqtt_topic")
             max_power = float(config.get("max_power", 1000.0))
@@ -516,6 +533,9 @@ class StreamDeckApp:
                         self.update_button_state(w_idx)
                         
             threading.Thread(target=do_refresh, daemon=True).start()
+        elif action_type == "currency_rates":
+            logging.info(f"StreamDeckApp: Rates button {index} pressed. Refreshing now...")
+            self.rates_refresh.set()
         elif action_type == "flight_radar":
             logging.info(f"StreamDeckApp: Flight radar button {index} pressed. Refreshing now...")
             self.flight_refresh.set()
@@ -592,7 +612,7 @@ class StreamDeckApp:
                             )
                     elif not self.deck_mgr.screen_on:
                         continue  # screen off: skip weather/sensor fetches
-                    elif device_type == "widget" and config.get("action_type") in ("weather", "weather_forecast", "weather_forecast+1", "weather_panel", "weather_graph", "tasmota_sensor", "mqtt_temp", "tasmota_sensors", "temp_grid", "tasmota_power", "mqtt_power"):
+                    elif device_type == "widget" and config.get("action_type") in ("weather", "weather_forecast", "weather_forecast+1", "weather_panel", "weather_graph", "tasmota_sensor", "mqtt_temp", "tasmota_sensors", "temp_grid", "currency_rates", "tasmota_power", "mqtt_power"):
                         self.update_button_state(index)
                 # Poll every dynamic sync interval configured by user
                 time.sleep(self.state_sync_interval)
@@ -634,6 +654,31 @@ class StreamDeckApp:
             )
             logging.info(f"StreamDeckApp: Flight radar on button {index}: radius {self.flight_service.max_distance_km} km, "
                          f"poll every {self.flight_poll_interval()} s, facing {self.flight_facing()}°.")
+
+    def setup_rates(self):
+        """Configures the first currency_rates button (quotes from the free AwesomeAPI)."""
+        for index, config in self.buttons_config.items():
+            if config.get("action_type") != "currency_rates":
+                continue
+            pairs = config.get("pairs") or ["USD-BRL", "EUR-BRL", "BTC-BRL"]
+            self.rates_index = index
+            self.rates_service = RatesService(pairs, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "rates_state.json"))
+            logging.info(f"StreamDeckApp: Currency rates on button {index}: {', '.join(self.rates_service.pairs)}.")
+            return
+
+    def run_rates_daemon(self):
+        """Fetches quotes every poll_interval seconds (skipped while the screen is off; a wake or press refreshes)."""
+        cfg = self.buttons_config.get(self.rates_index, {})
+        interval = max(30.0, float(cfg.get("poll_interval", 60)))
+        while self.running:
+            if self.deck_mgr.screen_on:
+                try:
+                    if self.rates_service.fetch():
+                        self.update_button_state(self.rates_index)
+                except Exception as e:
+                    logging.error(f"StreamDeckApp: Rates update failed: {e}")
+            self.rates_refresh.wait(interval)
+            self.rates_refresh.clear()
 
     def flight_poll_interval(self) -> float:
         cfg = self.buttons_config.get(self.flight_radar_index, {})
@@ -766,6 +811,7 @@ class StreamDeckApp:
         self.mqtt_service.start()
 
         self.setup_flight_radar()
+        self.setup_rates()
 
         # Draw initial button states
         for index in self.buttons_config:
@@ -795,6 +841,9 @@ class StreamDeckApp:
                     udp_thread.start()
             pc_monitor_thread = threading.Thread(target=self.run_pc_monitor_daemon, daemon=True)
             pc_monitor_thread.start()
+
+        if self.rates_service:
+            threading.Thread(target=self.run_rates_daemon, daemon=True).start()
 
         if self.flight_service:
             threading.Thread(target=self.run_flight_poll_daemon, daemon=True).start()
@@ -1219,6 +1268,7 @@ class StreamDeckApp:
                 self._flight_signature = None
         self.weather_service.clear_cache()
         self.flight_refresh.set()
+        self.rates_refresh.set()
 
         def refresh_widgets():
             for index, config in list(self.buttons_config.items()):

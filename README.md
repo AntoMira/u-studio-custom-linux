@@ -11,6 +11,7 @@ This project is a highly customizable, local Python-based controller for the **U
 6.  Display Windows PC telemetry statistics (CPU, GPU, RAM, and Disk) with smooth 5-second slide carousel rotations.
 7.  Show Tasmota MQTT sensors (temperature, humidity) and power consumption.
 8.  Show airplanes and helicopters flying near home (free [adsb.fi](https://adsb.fi) ADS-B API).
+9.  Show USD / EUR / BTC quotes in BRL with daily variation arrows (free [AwesomeAPI](https://docs.awesomeapi.com.br/api-de-moedas), no key).
 
 For developers and off-grid testing, the application includes a robust **Simulator Mode** that allows you to emulate button clicks from your console and writes visual screens directly to a local directory for preview.
 

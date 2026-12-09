@@ -127,6 +127,9 @@ mqtt:
 #       - "tasmota_sensors": One key with up to 4 MQTT temperature sensors in a 2x2 grid (temperature + humidity each).
 #                            Needs 'sensors: [{label, topic}, ...]'; optional 'offline_minutes' (default 80): older readings show OFFLINE.
 #                            Last values are stored (.cache/mqtt_state.json) so hourly sensors survive restarts; arrows show warming/cooling.
+#       - "currency_rates" : Up to 3 quotes (e.g. USD-BRL, EUR-BRL, BTC-BRL) from the free AwesomeAPI, with price,
+#                            daily variation and an up/down arrow. Needs 'pairs'; optional 'poll_interval' (60) and
+#                            'offline_minutes' (15). Last quotes are stored in .cache/rates_state.json. Tap to refresh.
 #       - "flight_radar"   : Airplanes and helicopters near home (free adsb.fi ADS-B API). Shows an airplane drawing
 #                            when the sky is clear; otherwise alternates 2 screens per flight (who: airline, flight,
 #                            aircraft type, route / where: mini radar, distance, altitude, speed). Tap to refresh now.
@@ -258,6 +261,14 @@ buttons:
       - {label: "Quarto",   topic: "tele/Quarto/SENSOR"}
       - {label: "Antonio",  topic: "tele/Antonio/SENSOR"}
       - {label: "Corredor", topic: "tele/Corredor/SENSOR"}
+
+  - index: 10
+    device_type: "widget"
+    action_type: "currency_rates"    # USD / EUR / BTC quotes in BRL (free AwesomeAPI)
+    label: "Cotacao"
+    pairs: ["USD-BRL", "EUR-BRL", "BTC-BRL"]   # up to 3, "BASE-QUOTE"
+    poll_interval: 60                # seconds between queries (min 30)
+    offline_minutes: 15              # no successful query for longer than this -> OFFLINE
 
   - index: 12
     device_type: "widget"

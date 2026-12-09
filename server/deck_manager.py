@@ -1035,6 +1035,54 @@ class DeckManager:
                 self._draw_vertical_arrow(draw, x + 8, by + 3, trend > 0, (255, 150, 60) if trend > 0 else (90, 200, 255), h=15)
         return img
 
+    @staticmethod
+    def _fmt_rate(value: float) -> str:
+        """Brazilian number format: 5,71 / 6,20 / 412,3 mil."""
+        if value >= 100000:
+            return f"{value / 1000:.1f}".replace(".", ",") + "k"
+        if value >= 1000:
+            return f"{value:,.0f}".replace(",", ".")
+        return f"{value:.2f}".replace(".", ",")
+
+    def render_rates(self, label: str, rows: list, offline: bool = False) -> Image.Image:
+        """
+        One 196x196 key with up to 3 quote rows.
+        rows: list of {"name": "USD", "bid": float|None, "pct": float|None}. offline dims the values
+        and replaces the title with a red OFFLINE.
+        """
+        w = h = 196
+        img = Image.new("RGB", (w, h), (18, 22, 30))
+        draw = ImageDraw.Draw(img)
+        if offline:
+            self._draw_centered(draw, 3, "OFFLINE", ImageFont.load_default(size=18), (235, 125, 125))
+        elif label:
+            self._draw_centered(draw, 3, label, ImageFont.load_default(size=18), (200, 208, 220))
+        top = 26
+        rows = (rows or [])[:3]
+        row_h = (h - top - 3) // max(1, len(rows)) if rows else 0
+        font_name = ImageFont.load_default(size=20)
+        font_pct = ImageFont.load_default(size=15)
+        dim = 0.5 if offline else 1.0
+        up_c, down_c = (80, 200, 120), (235, 100, 100)
+        for i, r in enumerate(rows):
+            y0 = top + i * row_h
+            draw.rounded_rectangle([3, y0 + 2, w - 4, y0 + row_h - 3], radius=8, fill=(28, 34, 46))
+            draw.text((12, y0 + 5), r.get("name", ""), fill=(150, 160, 175), font=font_name)
+            bid, pct = r.get("bid"), r.get("pct")
+            if bid is None:
+                draw.text((w - 12 - draw.textlength("--", font=font_name), y0 + row_h // 2 - 10), "--", fill=(90, 98, 112), font=font_name)
+                continue
+            txt = self._fmt_rate(bid)
+            font_v = self._fit_font(draw, txt, 100, 30, min_size=18)
+            col = tuple(int(c * dim) for c in (245, 248, 252))
+            draw.text((w - 12 - draw.textlength(txt, font=font_v), y0 + (row_h - 30) // 2 - 1), txt, fill=col, font=font_v)
+            if pct is not None:
+                c = tuple(int(x * dim) for x in (up_c if pct >= 0 else down_c))
+                ptxt = f"{abs(pct):.2f}%".replace(".", ",")
+                self._draw_vertical_arrow(draw, 18, y0 + row_h - 20, pct >= 0, c, h=10)
+                draw.text((27, y0 + row_h - 23), ptxt, fill=c, font=font_pct)
+        return img
+
     def show_button_image(self, index: int, img, sim_name: str = None):
         """Shows an already rendered 196x196 image on a key (or saves it in Simulator Mode)."""
         if self.simulator_mode:

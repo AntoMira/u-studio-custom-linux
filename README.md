@@ -256,6 +256,8 @@ All use the `TIMEZONE` from `.env` and are redrawn once a minute.
 * `time_progress`: four concentric rounded squares completing clockwise from the top (day of the year, day of the month, hour, minute) with HH:MM and the day in the center.
 * `clock_date`: weekday, large HH:MM and the date.
 
+> **Design note:** the keys are small and low resolution, and the key bezel hides the edges, so these widgets use a pure black background (also the flight radar), white small text instead of grey, and generous margins.
+
 ---
 
 ## ✈️ Flight Radar Widget (`action_type: flight_radar`)

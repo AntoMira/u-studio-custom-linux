@@ -749,7 +749,7 @@ class DeckManager:
         "AZUL": (0, 110, 215), "AZUL CONECTA": (0, 110, 215), "PASSAREDO": (230, 160, 0),
         "VOEPASS": (230, 160, 0), "FAB": (60, 140, 60),
     }
-    FLIGHT_SKY = (8, 22, 44)
+    FLIGHT_SKY = (0, 0, 0)
 
     @staticmethod
     def _flight_icon(is_heli: bool, size: int, color=(255, 255, 255)):
@@ -987,15 +987,15 @@ class DeckManager:
         (up to 4). Temperature is colored by get_color_for_temp; offline sensors show OFFLINE instead of a value.
         """
         w = h = 196
-        bg = (18, 22, 30)
+        bg = (0, 0, 0)
         img = Image.new("RGB", (w, h), bg)
         draw = ImageDraw.Draw(img)
-        grey = (150, 160, 175)
+        grey = (255, 255, 255)   # pure white: grey makes the small fonts blurry on this low-res screen
         font_name = ImageFont.load_default(size=17)
         font_hum = ImageFont.load_default(size=17)
         top = 0
         if label:
-            self._draw_centered(draw, 3, label, ImageFont.load_default(size=18), (200, 208, 220))
+            self._draw_centered(draw, 3, label, ImageFont.load_default(size=18), (255, 255, 255))
             top = 24
         sensors = (sensors or [])[:4]
         rows = 2 if len(sensors) > 2 else 1
@@ -1004,14 +1004,13 @@ class DeckManager:
             cx0 = (i % 2) * cell_w
             cy0 = top + (i // 2) * cell_h
             cx = cx0 + cell_w // 2
-            draw.rounded_rectangle([cx0 + 3, cy0 + 3, cx0 + cell_w - 4, cy0 + cell_h - 4], radius=8, fill=(28, 34, 46))
             temp, hum, trend = s.get("temperature"), s.get("humidity"), s.get("trend")
             self._draw_centered(draw, cy0 + 7, s.get("name", ""), font_name, grey, cx=cx)
             if s.get("offline"):
                 self._draw_centered(draw, cy0 + cell_h // 2 - 8, "OFFLINE", ImageFont.load_default(size=20), (235, 125, 125), cx=cx)
                 continue
             if temp is None:
-                self._draw_centered(draw, cy0 + cell_h // 2 - 14, "--", ImageFont.load_default(size=34), (90, 98, 112), cx=cx)
+                self._draw_centered(draw, cy0 + cell_h // 2 - 14, "--", ImageFont.load_default(size=34), (255, 255, 255), cx=cx)
                 continue
             color = get_color_for_temp(temp)
             # Pure blue (24 °C in the shared scale) is unreadable on a dark cell: lift it toward white.
@@ -1030,7 +1029,7 @@ class DeckManager:
             x = cx - total_w / 2
             by = cy0 + cell_h - 28
             if hum_txt:
-                draw.text((x, by), hum_txt, fill=(110, 170, 230), font=font_hum)
+                draw.text((x, by), hum_txt, fill=(120, 200, 255), font=font_hum)
                 x += draw.textlength(hum_txt, font=font_hum) + gap
             if trend:
                 self._draw_vertical_arrow(draw, x + 8, by + 3, trend > 0, (255, 150, 60) if trend > 0 else (90, 200, 255), h=15)
@@ -1042,7 +1041,7 @@ class DeckManager:
     def render_clock_date(self, now: datetime, label: str = "") -> Image.Image:
         """One 196x196 key with the weekday, a big HH:MM and the date (Portuguese names)."""
         w = h = 196
-        img = Image.new("RGB", (w, h), (18, 22, 30))
+        img = Image.new("RGB", (w, h), (0, 0, 0))
         draw = ImageDraw.Draw(img)
         accent = (120, 190, 255) if now.weekday() < 5 else (255, 170, 90)   # weekend in orange
         self._draw_centered(draw, 14, self.WEEKDAYS_PT[now.weekday()], self._fit_font(draw, self.WEEKDAYS_PT[now.weekday()], 180, 22, min_size=14), accent)
@@ -1052,7 +1051,7 @@ class DeckManager:
         draw.text(((w - tw) / 2, 48), time_txt, fill=(245, 248, 252), font=font_t)
         draw.line([(48, 138), (w - 48, 138)], fill=(50, 58, 74), width=2)
         date_txt = f"{now.day:02d} {self.MONTHS_PT[now.month - 1]} {now.year}"
-        self._draw_centered(draw, 150, date_txt, self._fit_font(draw, date_txt, 180, 26, min_size=16), (190, 198, 212))
+        self._draw_centered(draw, 150, date_txt, self._fit_font(draw, date_txt, 180, 26, min_size=16), (255, 255, 255))
         return img
 
     @staticmethod
@@ -1091,7 +1090,7 @@ class DeckManager:
         """
         k = 4                                   # supersampling for smooth strokes
         size = 196 * k
-        img = Image.new("RGB", (size, size), (12, 15, 22))
+        img = Image.new("RGB", (size, size), (0, 0, 0))
         draw = ImageDraw.Draw(img)
         year_days = 366 if calendar.isleap(now.year) else 365
         month_days = calendar.monthrange(now.year, now.month)[1]
@@ -1134,7 +1133,7 @@ class DeckManager:
         """
         k = 4
         W = 196 * k
-        img = Image.new("RGB", (W, W), (12, 15, 22))
+        img = Image.new("RGB", (W, W), (0, 0, 0))
         year_days = 366 if calendar.isleap(now.year) else 365
         month_days = calendar.monthrange(now.year, now.month)[1]
         day_frac = (now.hour * 60 + now.minute) / 1440.0
@@ -1173,7 +1172,7 @@ class DeckManager:
             for f in fracs:
                 y = int((top + bar_h * (1 - f)) * k)
                 half = 4 if (n == 1 and abs(f - 0.5) < 1e-9) else 2   # noon divider on the hour bar is twice as thick
-                tick_draw.rectangle([x * k, y - half, (x + bar_w) * k, y + half], fill=(12, 15, 22))
+                tick_draw.rectangle([x * k, y - half, (x + bar_w) * k, y + half], fill=(0, 0, 0))
         img = img.resize((196, 196), Image.LANCZOS)
         draw = ImageDraw.Draw(img)
         font_l = ImageFont.load_default(size=17)
@@ -1195,7 +1194,7 @@ class DeckManager:
         draw.text((start, 142), time_txt, fill=(245, 248, 252), font=font_t)
         col_cx = start + time_w + gap_x + col_w / 2
         draw.text((col_cx - draw.textlength(day_txt, font=font_d) / 2, 138), day_txt, fill=(150, 225, 70), font=font_d)   # same color as the month bar
-        draw.text((col_cx - draw.textlength(wd, font=font_w) / 2, 166), wd, fill=(255, 130, 60) if now.weekday() >= 5 else (170, 180, 195), font=font_w)
+        draw.text((col_cx - draw.textlength(wd, font=font_w) / 2, 166), wd, fill=(255, 130, 60) if now.weekday() >= 5 else (255, 255, 255), font=font_w)
         return img
 
     @staticmethod
@@ -1214,37 +1213,37 @@ class DeckManager:
         and replaces the title with a red OFFLINE.
         """
         w = h = 196
-        img = Image.new("RGB", (w, h), (18, 22, 30))
+        img = Image.new("RGB", (w, h), (0, 0, 0))
         draw = ImageDraw.Draw(img)
         if offline:
             self._draw_centered(draw, 3, "OFFLINE", ImageFont.load_default(size=18), (235, 125, 125))
         elif label:
-            self._draw_centered(draw, 3, label, ImageFont.load_default(size=18), (200, 208, 220))
+            self._draw_centered(draw, 3, label, ImageFont.load_default(size=18), (255, 255, 255))
         top = 26
         rows = (rows or [])[:3]
-        row_h = (h - top - 3) // max(1, len(rows)) if rows else 0
+        bottom = 16   # extra margin: the key bezel hides the bottom edge
+        row_h = (h - top - bottom) // max(1, len(rows)) if rows else 0
         font_name = ImageFont.load_default(size=20)
         font_pct = ImageFont.load_default(size=15)
-        dim = 0.5 if offline else 1.0
+        dim = 1.0   # OFFLINE is signaled by the red title; dimmed (grey) text would blur
         up_c, down_c = (80, 200, 120), (235, 100, 100)
         cx_val = 128   # values are centered in the area right of the name/variation column
         for i, r in enumerate(rows):
             y0 = top + i * row_h
-            draw.rounded_rectangle([3, y0 + 2, w - 4, y0 + row_h - 3], radius=8, fill=(28, 34, 46))
-            draw.text((12, y0 + 5), r.get("name", ""), fill=(150, 160, 175), font=font_name)
+            draw.text((12, y0 + 3), r.get("name", ""), fill=(255, 255, 255), font=font_name)
             bid, pct = r.get("bid"), r.get("pct")
             if bid is None:
-                draw.text((w - 12 - draw.textlength("--", font=font_name), y0 + row_h // 2 - 10), "--", fill=(90, 98, 112), font=font_name)
+                draw.text((w - 12 - draw.textlength("--", font=font_name), y0 + row_h // 2 - 10), "--", fill=(255, 255, 255), font=font_name)
                 continue
             txt = self._fmt_rate(bid)
             font_v = self._fit_font(draw, txt, 112, 30, min_size=18)
             col = tuple(int(c * dim) for c in (245, 248, 252))
-            draw.text((cx_val - draw.textlength(txt, font=font_v) / 2, y0 + (row_h - 30) // 2 - 1), txt, fill=col, font=font_v)
+            draw.text((cx_val - draw.textlength(txt, font=font_v) / 2, y0 + (row_h - 30) // 2 - 3), txt, fill=col, font=font_v)
             if pct is not None:
                 c = tuple(int(x * dim) for x in (up_c if pct >= 0 else down_c))
                 ptxt = f"{abs(pct):.2f}%".replace(".", ",")
-                self._draw_vertical_arrow(draw, 18, y0 + row_h - 20, pct >= 0, c, h=10)
-                draw.text((27, y0 + row_h - 23), ptxt, fill=c, font=font_pct)
+                self._draw_vertical_arrow(draw, 18, y0 + row_h - 22, pct >= 0, c, h=10)
+                draw.text((27, y0 + row_h - 25), ptxt, fill=c, font=font_pct)
         return img
 
     def show_button_image(self, index: int, img, sim_name: str = None):

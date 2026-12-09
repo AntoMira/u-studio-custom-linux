@@ -107,7 +107,8 @@ class StreamDeckApp:
             port=self.mqtt_config.get("port", 1883),
             username=self.mqtt_config.get("username", ""),
             password=self.mqtt_config.get("password", ""),
-            enabled=self.mqtt_config.get("enabled", True)
+            enabled=self.mqtt_config.get("enabled", True),
+            state_file=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "mqtt_state.json")
         )
         self.deck_mgr = DeckManager(
             simulator_mode=self.simulator_mode,
@@ -125,6 +126,7 @@ class StreamDeckApp:
         self.deck_mgr.register_wake_callback(self.on_screen_wake)
 
         self._weather_panel_signature = None
+        self._temp_grid_signatures = {}
         self._weather_graph_signature = None
 
         # Flight radar widget (action_type: flight_radar), set up in start()
@@ -361,6 +363,26 @@ class StreamDeckApp:
                     text_override="WAITING...",
                     min_temp=None
                 )
+        elif device_type == "widget" and config.get("action_type") in ("tasmota_sensors", "temp_grid"):
+            offline_after = float(config.get("offline_minutes", 80)) * 60
+            now = time.time()
+            readings = []
+            for sensor in config.get("sensors", [])[:4]:
+                topic = sensor.get("topic")
+                data = self.mqtt_service.get_latest_data(topic) if topic else None
+                offline = bool(data) and (now - data.get("updated_at", 0)) > offline_after
+                temp = data.get("temperature") if data and not offline else None
+                readings.append({
+                    "name": sensor.get("label", ""),
+                    "temperature": temp,
+                    "humidity": data.get("humidity") if data and not offline else None,
+                    "offline": offline,
+                    "trend": self.mqtt_service.get_trend(topic) if temp is not None else None,
+                })
+            sig = tuple((r["name"], r["temperature"], r["humidity"], r["offline"], r["trend"]) for r in readings)
+            if sig != self._temp_grid_signatures.get(index):
+                self._temp_grid_signatures[index] = sig
+                self.deck_mgr.show_button_image(index, self.deck_mgr.render_temp_grid(label, readings), sim_name=f"temp_grid_{index}.png")
         elif device_type == "widget" and config.get("action_type") in ("tasmota_power", "mqtt_power"):
             topic = config.get("topic") or config.get("mqtt_topic")
             max_power = float(config.get("max_power", 1000.0))
@@ -570,7 +592,7 @@ class StreamDeckApp:
                             )
                     elif not self.deck_mgr.screen_on:
                         continue  # screen off: skip weather/sensor fetches
-                    elif device_type == "widget" and config.get("action_type") in ("weather", "weather_forecast", "weather_forecast+1", "weather_panel", "weather_graph", "tasmota_sensor", "mqtt_temp", "tasmota_power", "mqtt_power"):
+                    elif device_type == "widget" and config.get("action_type") in ("weather", "weather_forecast", "weather_forecast+1", "weather_panel", "weather_graph", "tasmota_sensor", "mqtt_temp", "tasmota_sensors", "temp_grid", "tasmota_power", "mqtt_power"):
                         self.update_button_state(index)
                 # Poll every dynamic sync interval configured by user
                 time.sleep(self.state_sync_interval)
@@ -736,6 +758,10 @@ class StreamDeckApp:
                     def make_cb(btn_idx):
                         return lambda t, d: self.update_button_state(btn_idx)
                     self.mqtt_service.register_topic(topic, make_cb(index))
+            elif config.get("device_type") == "widget" and config.get("action_type") in ("tasmota_sensors", "temp_grid"):
+                for sensor in config.get("sensors", [])[:4]:
+                    if sensor.get("topic"):
+                        self.mqtt_service.register_topic(sensor["topic"], (lambda btn_idx: lambda t, d: self.update_button_state(btn_idx))(index))
 
         self.mqtt_service.start()
 

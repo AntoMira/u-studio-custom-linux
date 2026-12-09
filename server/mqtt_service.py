@@ -1,5 +1,6 @@
 import logging
 import json
+import os
 import threading
 import time
 from typing import Dict, Any, Optional, Callable
@@ -97,7 +98,7 @@ class MqttService:
     MQTT Service for subscribing to Tasmota and generic MQTT sensor topics with authentication.
     Handles background connection, reconnection, and thread-safe topic payload parsing.
     """
-    def __init__(self, broker: str = "", port: int = 1883, username: str = "", password: str = "", enabled: bool = True):
+    def __init__(self, broker: str = "", port: int = 1883, username: str = "", password: str = "", enabled: bool = True, state_file: str = ""):
         self.broker = broker.strip() if broker else ""
         self.port = int(port) if port else 1883
         self.username = username.strip() if username else ""
@@ -109,6 +110,63 @@ class MqttService:
         self.latest_data: Dict[str, Dict[str, Any]] = {}
         self._lock = threading.Lock()
         self.connected = False
+        # Persistence: sensors that report only hourly must survive a service restart.
+        self.state_file = state_file
+        self.history: Dict[str, list] = {}   # topic -> [[ts, temperature], ...] (last HISTORY_SECONDS)
+        self._last_save = 0.0
+        self._load_state()
+
+    HISTORY_SECONDS = 6 * 3600
+
+    def _load_state(self):
+        if not self.state_file or not os.path.exists(self.state_file):
+            return
+        try:
+            with open(self.state_file, "r") as f:
+                saved = json.load(f)
+            self.latest_data = saved.get("latest", {})
+            self.history = saved.get("history", {})
+            logging.info(f"MqttService: Restored {len(self.latest_data)} stored topic reading(s).")
+        except Exception as e:
+            logging.warning(f"MqttService: Could not load stored state: {e}")
+
+    def _save_state(self, force: bool = False):
+        if not self.state_file:
+            return
+        now = time.time()
+        if not force and now - self._last_save < 30:
+            return
+        self._last_save = now
+        try:
+            with self._lock:
+                latest = {t: {k: v for k, v in d.items() if k != "raw"} for t, d in self.latest_data.items()}
+                snapshot = {"latest": latest, "history": self.history}
+                payload = json.dumps(snapshot)
+            os.makedirs(os.path.dirname(self.state_file), exist_ok=True)
+            tmp = self.state_file + ".tmp"
+            with open(tmp, "w") as f:
+                f.write(payload)
+            os.replace(tmp, self.state_file)
+        except Exception as e:
+            logging.warning(f"MqttService: Could not save state: {e}")
+
+    def get_trend(self, topic: str, min_age: float = 2700, threshold: float = 0.3) -> Optional[int]:
+        """
+        +1 warming, -1 cooling, 0 steady, None if there is not enough history.
+        Compares the latest temperature with the newest stored reading at least `min_age` seconds older
+        (hourly sensors -> previous report), falling back to the oldest one if it is >= 20 min old.
+        """
+        with self._lock:
+            hist = list(self.history.get(topic, []))
+        if len(hist) < 2:
+            return None
+        cur_ts, cur_t = hist[-1]
+        older = [h for h in hist[:-1] if cur_ts - h[0] >= min_age]
+        ref = older[-1] if older else (hist[0] if cur_ts - hist[0][0] >= 1200 else None)
+        if ref is None:
+            return None
+        delta = cur_t - ref[1]
+        return 1 if delta >= threshold else (-1 if delta <= -threshold else 0)
 
     def start(self):
         """
@@ -212,9 +270,17 @@ class MqttService:
             callbacks = []
             with self._lock:
                 self.latest_data[topic] = parsed
+                temp = parsed.get("temperature")
+                if temp is not None:
+                    hist = self.history.setdefault(topic, [])
+                    if not hist or parsed["updated_at"] - hist[-1][0] >= 300:
+                        hist.append([parsed["updated_at"], temp])
+                    cutoff = parsed["updated_at"] - self.HISTORY_SECONDS
+                    self.history[topic] = [h for h in hist if h[0] >= cutoff]
                 if topic in self.subscribed_topics:
                     callbacks = list(self.subscribed_topics[topic])
 
+            self._save_state()
             for cb in callbacks:
                 try:
                     cb(topic, parsed)

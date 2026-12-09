@@ -979,6 +979,62 @@ class DeckManager:
         self._draw_centered(draw, h - 40, status, font_s, color)
         return img
 
+    def render_temp_grid(self, label: str, sensors: list) -> Image.Image:
+        """
+        One 196x196 key showing several temperature sensors as a 2x2 grid.
+        sensors: list of {"name", "temperature", "humidity", "offline": bool, "trend": +1/-1/0/None}
+        (up to 4). Temperature is colored by get_color_for_temp; offline sensors show OFFLINE instead of a value.
+        """
+        w = h = 196
+        bg = (18, 22, 30)
+        img = Image.new("RGB", (w, h), bg)
+        draw = ImageDraw.Draw(img)
+        grey = (150, 160, 175)
+        font_name = ImageFont.load_default(size=17)
+        font_hum = ImageFont.load_default(size=17)
+        top = 0
+        if label:
+            self._draw_centered(draw, 3, label, ImageFont.load_default(size=18), (200, 208, 220))
+            top = 24
+        sensors = (sensors or [])[:4]
+        rows = 2 if len(sensors) > 2 else 1
+        cell_w, cell_h = w // 2, (h - top) // rows
+        for i, s in enumerate(sensors):
+            cx0 = (i % 2) * cell_w
+            cy0 = top + (i // 2) * cell_h
+            cx = cx0 + cell_w // 2
+            draw.rounded_rectangle([cx0 + 3, cy0 + 3, cx0 + cell_w - 4, cy0 + cell_h - 4], radius=8, fill=(28, 34, 46))
+            temp, hum, trend = s.get("temperature"), s.get("humidity"), s.get("trend")
+            self._draw_centered(draw, cy0 + 7, s.get("name", ""), font_name, grey, cx=cx)
+            if s.get("offline"):
+                self._draw_centered(draw, cy0 + cell_h // 2 - 8, "OFFLINE", ImageFont.load_default(size=20), (235, 125, 125), cx=cx)
+                continue
+            if temp is None:
+                self._draw_centered(draw, cy0 + cell_h // 2 - 14, "--", ImageFont.load_default(size=34), (90, 98, 112), cx=cx)
+                continue
+            color = get_color_for_temp(temp)
+            # Pure blue (24 °C in the shared scale) is unreadable on a dark cell: lift it toward white.
+            color = tuple(int(c + (255 - c) * 0.45) for c in color)
+            txt = f"{temp:.1f}"
+            font_t = self._fit_font(draw, txt, cell_w - 22, 36, min_size=20)
+            tw = draw.textlength(txt, font=font_t)
+            ty = cy0 + cell_h // 2 - 20
+            draw.text((cx - tw / 2 - 5, ty), txt, fill=color, font=font_t)
+            draw.text((cx + tw / 2 - 3, ty + 1), "°C", fill=color, font=ImageFont.load_default(size=15))
+            # Bottom row: humidity + trend arrow (orange = warming, cyan = cooling, none = steady/unknown)
+            hum_txt = f"{int(round(hum))}%" if hum is not None else ""
+            arrow_w = 16 if trend else 0
+            gap = 6 if (hum_txt and trend) else 0
+            total_w = (draw.textlength(hum_txt, font=font_hum) if hum_txt else 0) + gap + arrow_w
+            x = cx - total_w / 2
+            by = cy0 + cell_h - 28
+            if hum_txt:
+                draw.text((x, by), hum_txt, fill=(110, 170, 230), font=font_hum)
+                x += draw.textlength(hum_txt, font=font_hum) + gap
+            if trend:
+                self._draw_vertical_arrow(draw, x + 8, by + 3, trend > 0, (255, 150, 60) if trend > 0 else (90, 200, 255), h=15)
+        return img
+
     def show_button_image(self, index: int, img, sim_name: str = None):
         """Shows an already rendered 196x196 image on a key (or saves it in Simulator Mode)."""
         if self.simulator_mode:

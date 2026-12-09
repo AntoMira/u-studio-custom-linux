@@ -1035,7 +1035,7 @@ class DeckManager:
                 self._draw_vertical_arrow(draw, x + 8, by + 3, trend > 0, (255, 150, 60) if trend > 0 else (90, 200, 255), h=15)
         return img
 
-    WEEKDAYS_PT = ["SEGUNDA-FEIRA", "TERCA-FEIRA", "QUARTA-FEIRA", "QUINTA-FEIRA", "SEXTA-FEIRA", "SABADO", "DOMINGO"]
+    WEEKDAYS_FULL_PT = ["SEGUNDA-FEIRA", "TERCA-FEIRA", "QUARTA-FEIRA", "QUINTA-FEIRA", "SEXTA-FEIRA", "SABADO", "DOMINGO"]
     MONTHS_PT = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
 
     def render_clock_date(self, now: datetime, label: str = "") -> Image.Image:
@@ -1044,7 +1044,7 @@ class DeckManager:
         img = Image.new("RGB", (w, h), (0, 0, 0))
         draw = ImageDraw.Draw(img)
         accent = (120, 190, 255) if now.weekday() < 5 else (255, 170, 90)   # weekend in orange
-        self._draw_centered(draw, 14, self.WEEKDAYS_PT[now.weekday()], self._fit_font(draw, self.WEEKDAYS_PT[now.weekday()], 180, 22, min_size=14), accent)
+        self._draw_centered(draw, 14, self.WEEKDAYS_FULL_PT[now.weekday()], self._fit_font(draw, self.WEEKDAYS_FULL_PT[now.weekday()], 180, 22, min_size=14), accent)
         time_txt = now.strftime("%H:%M")
         font_t = self._fit_font(draw, time_txt, 184, 80, min_size=40)
         tw = draw.textlength(time_txt, font=font_t)

@@ -972,12 +972,12 @@ class DeckManager:
         w = h = 196
         img = Image.new("RGB", (w, h), self.FLIGHT_SKY)
         draw = ImageDraw.Draw(img)
-        self._paste_rotated_icon(img, 98, 92, False, 92, 45, (235, 240, 250))
+        self._paste_rotated_icon(img, 98, 86, False, 88, 45, (235, 240, 250))
         font_l = ImageFont.load_default(size=self.font_size_label)
         self._draw_centered(draw, self.margin_label, label, font_l)
         font_s = self._fit_font(draw, status, 184, min(self.font_size_status, 24))
-        color = (235, 125, 125) if status == "OFFLINE" else (170, 182, 200)
-        self._draw_centered(draw, h - 40, status, font_s, color)
+        color = (235, 125, 125) if status == "OFFLINE" else (255, 255, 255)
+        self._draw_centered(draw, h - 56, status, font_s, color)   # kept clear of the key bezel
         return img
 
     def render_temp_grid(self, label: str, sensors: list) -> Image.Image:
@@ -1127,8 +1127,9 @@ class DeckManager:
 
     def render_time_bars(self, now: datetime) -> Image.Image:
         """
-        One 196x196 key with five vertical bars filling from the bottom: m (minute of the hour), h (hour of the
-        day), s (week: day of the week), m (month: day of the month) and a (year: day of the year).
+        One 196x196 key with five vertical bars filling from the bottom. Each letter names what a FULL bar
+        represents: h (the minutes fill an hour), d (the hours fill a day), s (the weekdays fill a week),
+        m (the days fill a month) and a (the months fill a year).
         Thin divisions mark minute/15, hour, weekday, month week and year month. Below them: HH:MM on the left, day of the month over the weekday on the right.
         """
         k = 4
@@ -1138,13 +1139,13 @@ class DeckManager:
         month_days = calendar.monthrange(now.year, now.month)[1]
         day_frac = (now.hour * 60 + now.minute) / 1440.0
         bars = [  # (letter, color, progress)
-            ("m", (70, 140, 255), now.minute / 60.0),
-            ("h", (255, 205, 50), day_frac),
+            ("h", (70, 140, 255), now.minute / 60.0),
+            ("d", (255, 205, 50), day_frac),
             ("s", (255, 130, 60), (now.weekday() + day_frac) / 7.0),
             ("m", (150, 225, 70), (now.day - 1 + day_frac) / month_days),
             ("a", (160, 110, 255), (now.timetuple().tm_yday - 1 + day_frac) / year_days),
         ]
-        bar_w, gap, top, bar_h = 28, 9, 10, 108
+        bar_w, gap, top, bar_h = 28, 9, 10, 104
         x0 = (196 - (5 * bar_w + 4 * gap)) // 2
         for n, (letter, color, prog) in enumerate(bars):
             x = x0 + n * (bar_w + gap)
@@ -1178,6 +1179,7 @@ class DeckManager:
         font_l = ImageFont.load_default(size=17)
         for n, (letter, color, _) in enumerate(bars):
             cx = x0 + n * (bar_w + gap) + bar_w / 2
+            letter = letter.upper()
             lw = draw.textlength(letter, font=font_l)
             draw.text((cx - lw / 2, top + bar_h + 3), letter, fill=color, font=font_l)
         time_txt = now.strftime("%H:%M")
@@ -1191,10 +1193,10 @@ class DeckManager:
         col_w = max(draw.textlength(wd, font=font_w), draw.textlength(day_txt, font=font_d))
         gap_x = 20
         start = (196 - (time_w + gap_x + col_w)) / 2
-        draw.text((start, 142), time_txt, fill=(245, 248, 252), font=font_t)
+        draw.text((start, 131), time_txt, fill=(245, 248, 252), font=font_t)
         col_cx = start + time_w + gap_x + col_w / 2
-        draw.text((col_cx - draw.textlength(day_txt, font=font_d) / 2, 138), day_txt, fill=(150, 225, 70), font=font_d)   # same color as the month bar
-        draw.text((col_cx - draw.textlength(wd, font=font_w) / 2, 166), wd, fill=(255, 130, 60) if now.weekday() >= 5 else (255, 255, 255), font=font_w)
+        draw.text((col_cx - draw.textlength(day_txt, font=font_d) / 2, 130), day_txt, fill=(150, 225, 70), font=font_d)   # same color as the month bar
+        draw.text((col_cx - draw.textlength(wd, font=font_w) / 2, 156), wd, fill=(255, 130, 60) if now.weekday() >= 5 else (255, 255, 255), font=font_w)
         return img
 
     @staticmethod

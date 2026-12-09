@@ -13,7 +13,7 @@ This project is a highly customizable, local Python-based controller for the **U
 8.  Show airplanes and helicopters flying near home (free [adsb.fi](https://adsb.fi) ADS-B API).
 9.  Show USD / EUR / BTC quotes in BRL with daily variation arrows (free [AwesomeAPI](https://docs.awesomeapi.com.br/api-de-moedas), no key).
 10. Show up to 4 MQTT temperature sensors on a single key (2x2 grid) with warming/cooling arrows and OFFLINE detection.
-11. Time widgets: five progress bars (minute, hour, week, month, year), concentric progress rings, and a clock with weekday and date.
+11. Time widgets: five progress bars (hour, day, week, month, year), concentric progress rings, and a clock with weekday and date.
 
 For developers and off-grid testing, the application includes a robust **Simulator Mode** that allows you to emulate button clicks from your console and writes visual screens directly to a local directory for preview.
 
@@ -252,7 +252,7 @@ Up to 3 quotes from the free [AwesomeAPI](https://docs.awesomeapi.com.br/api-de-
 ### Time widgets
 All use the `TIMEZONE` from `.env` and are redrawn once a minute.
 
-* `time_bars`: five bars filling from the bottom, labeled **m** (minute), **h** (hour), **s** (week), **m** (month) and **a** (year), with micro divisions (minute every 15, hour every 1 with a double-height mark at noon, week every day, month every 7 days, year every month). Below: HH:MM, the day of the month and the weekday.
+* `time_bars`: five bars filling from the bottom, labeled with what a full bar means: **H** (the minutes fill an hour), **D** (the hours fill a day), **S** (the days fill a week), **M** (the days fill a month) and **A** (the months fill a year), with micro divisions (minute every 15, hour every 1 with a double-height mark at noon, week every day, month every 7 days, year every month). Below: HH:MM, the day of the month and the weekday.
 * `time_progress`: four concentric rounded squares completing clockwise from the top (day of the year, day of the month, hour, minute) with HH:MM and the day in the center.
 * `clock_date`: weekday, large HH:MM and the date.
 

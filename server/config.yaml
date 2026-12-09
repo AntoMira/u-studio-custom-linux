@@ -128,8 +128,9 @@ mqtt:
 #                            Needs 'sensors: [{label, topic}, ...]'; optional 'offline_minutes' (default 80): older readings show OFFLINE.
 #                            Last values are stored (.cache/mqtt_state.json) so hourly sensors survive restarts; arrows show warming/cooling.
 #       - "clock_date"     : Clock with weekday, big HH:MM and date (e.g. QUARTA-FEIRA / 12:34 / 09 DEZ 2026), redrawn each minute.
-#       - "time_bars"      : Five vertical bars filling from the bottom, labeled m (minute), h (hour), s (week),
-#                            m (month), a (year); HH:MM, weekday and date below.
+#       - "time_bars"      : Five vertical bars filling from the bottom. Each letter says what a FULL bar means:
+#                            H (minutes fill an hour), D (hours fill a day), S (days fill a week), M (days fill a
+#                            month), A (months fill a year); HH:MM, day of the month and weekday below.
 #       - "time_progress"  : Four concentric rounded squares that complete clockwise from the top: day of the year
 #                            (outer, cyan), day of the month (lime), hour of the day (amber), minute (inner, magenta);
 #                            HH:MM and the day of the month in the center.

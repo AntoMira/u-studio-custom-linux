@@ -252,7 +252,7 @@ Up to 3 quotes from the free [AwesomeAPI](https://docs.awesomeapi.com.br/api-de-
 ### Time widgets
 All use the `TIMEZONE` from `.env` and are redrawn once a minute.
 
-* `time_bars`: five bars filling from the bottom, labeled with what a full bar means: **H** (the minutes fill an hour), **D** (the hours fill a day), **S** (the days fill a week), **M** (the days fill a month) and **A** (the months fill a year), with micro divisions (minute every 15, hour every 1 with a double-height mark at noon, week every day, month every 7 days, year every month). Below: HH:MM, the day of the month and the weekday.
+* `time_bars`: five bars filling from the bottom, labeled with what a full bar means: **H** (the minutes fill an hour), **D** (the hours fill a day), **S** (the days fill a week), **M** (the days fill a month) and **A** (the months fill a year), with micro divisions (minute every 15, hour every 1 with a double-height mark at noon, week every day, month every 7 days, year every month). The S bar is split per day (each weekday has its own shade of orange, Saturday and Sunday are turquoise blue, with the weekday initial inside each square) and the M bar per week of the month (a different green each). Below: HH:MM, the day of the month and the weekday.
 * `time_progress`: four concentric rounded squares completing clockwise from the top (day of the year, day of the month, hour, minute) with HH:MM and the day in the center.
 * `clock_date`: weekday, large HH:MM and the date.
 

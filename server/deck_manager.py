@@ -1097,7 +1097,7 @@ class DeckManager:
         day_frac = (now.hour * 60 + now.minute) / 1440.0
         rings = [  # (color, progress)
             ((40, 200, 235), (now.timetuple().tm_yday - 1 + day_frac) / year_days),
-            ((150, 225, 70), (now.day - 1 + day_frac) / month_days),
+            (week_color, (now.day - 1 + day_frac) / month_days),
             ((255, 205, 50), day_frac),
             ((255, 70, 150), now.minute / 60.0),
         ]
@@ -1138,6 +1138,13 @@ class DeckManager:
         year_days = 366 if calendar.isleap(now.year) else 365
         month_days = calendar.monthrange(now.year, now.month)[1]
         day_frac = (now.hour * 60 + now.minute) / 1440.0
+        # Weekday colors: a different shade of orange per day Mon-Fri (light -> deep), turquoise blues on Saturday and Sunday.
+        # On the S bar each day's segment is painted in its own color.
+        wd_colors = [(255, 190, 70), (255, 160, 45), (255, 130, 30), (240, 100, 30), (220, 70, 40), (0, 215, 205), (0, 150, 175)]
+        wd_color = wd_colors[now.weekday()]
+        # Month bar: one shade of green per week (days 1-7, 8-14, ... and the remaining days).
+        week_colors = [(200, 245, 100), (150, 228, 70), (100, 210, 75), (50, 190, 90), (30, 175, 125)]
+        week_color = week_colors[(now.day - 1) // 7]
         bars = [  # (letter, color, progress)
             ("h", (70, 140, 255), now.minute / 60.0),
             ("d", (255, 205, 50), day_frac),
@@ -1151,12 +1158,23 @@ class DeckManager:
             x = x0 + n * (bar_w + gap)
             track = Image.new("L", (W, W), 0)
             ImageDraw.Draw(track).rounded_rectangle([x * k, top * k, (x + bar_w) * k - 1, (top + bar_h) * k - 1], radius=0, fill=255)
-            img.paste(Image.new("RGB", (W, W), tuple(int(c * 0.2) for c in color)), (0, 0), track)
             fill_h = bar_h * max(0.0, min(1.0, prog))
+            region = Image.new("L", (W, W), 0)
             if fill_h > 0:
-                region = Image.new("L", (W, W), 0)
                 ImageDraw.Draw(region).rectangle([x * k, int((top + bar_h - fill_h) * k), (x + bar_w) * k, (top + bar_h) * k], fill=255)
-                img.paste(Image.new("RGB", (W, W), color), (0, 0), ImageChops.multiply(track, region))
+            filled = ImageChops.multiply(track, region)
+            if letter == "s":
+                segs = [(wd_colors[i], i / 7.0, (i + 1) / 7.0) for i in range(7)]
+            elif letter == "m":
+                edges = [d / month_days for d in range(0, month_days, 7)] + [1.0]
+                segs = [(week_colors[i], edges[i], edges[i + 1]) for i in range(len(edges) - 1)]
+            else:
+                segs = [(color, 0.0, 1.0)]
+            for seg_color, f0, f1 in segs:
+                band = Image.new("L", (W, W), 0)
+                ImageDraw.Draw(band).rectangle([0, int((top + bar_h * (1 - f1)) * k), W, int((top + bar_h * (1 - f0)) * k)], fill=255)
+                img.paste(Image.new("RGB", (W, W), tuple(int(c * 0.2) for c in seg_color)), (0, 0), ImageChops.multiply(track, band))
+                img.paste(Image.new("RGB", (W, W), seg_color), (0, 0), ImageChops.multiply(filled, band))
         # Micro divisions (thin gaps in the background color): minute every 15, hour every 1, week every day,
         # month every 7 days, year every month.
         month_starts = [sum(calendar.monthrange(now.year, m)[1] for m in range(1, mm)) / year_days for mm in range(2, 13)]
@@ -1177,6 +1195,13 @@ class DeckManager:
         img = img.resize((196, 196), Image.LANCZOS)
         draw = ImageDraw.Draw(img)
         font_l = ImageFont.load_default(size=17)
+        # Black initial of each weekday inside its segment of the S bar (visible only on the filled part).
+        font_i = ImageFont.load_default(size=14)
+        sx = x0 + 2 * (bar_w + gap) + bar_w / 2
+        for i, ch in enumerate("STQQSSD"):
+            cy = top + bar_h * (1 - (i + 0.5) / 7.0)
+            bb = draw.textbbox((0, 0), ch, font=font_i)
+            draw.text((sx - (bb[0] + bb[2]) / 2, cy - (bb[1] + bb[3]) / 2), ch, fill=(0, 0, 0), font=font_i)
         for n, (letter, color, _) in enumerate(bars):
             cx = x0 + n * (bar_w + gap) + bar_w / 2
             letter = letter.upper()
@@ -1195,8 +1220,8 @@ class DeckManager:
         start = (196 - (time_w + gap_x + col_w)) / 2
         draw.text((start, 131), time_txt, fill=(245, 248, 252), font=font_t)
         col_cx = start + time_w + gap_x + col_w / 2
-        draw.text((col_cx - draw.textlength(day_txt, font=font_d) / 2, 130), day_txt, fill=(150, 225, 70), font=font_d)   # same color as the month bar
-        draw.text((col_cx - draw.textlength(wd, font=font_w) / 2, 156), wd, fill=(255, 130, 60) if now.weekday() >= 5 else (255, 255, 255), font=font_w)
+        draw.text((col_cx - draw.textlength(day_txt, font=font_d) / 2, 130), day_txt, fill=week_color, font=font_d)   # same color as the current week segment of the month bar
+        draw.text((col_cx - draw.textlength(wd, font=font_w) / 2, 156), wd, fill=wd_color, font=font_w)
         return img
 
     @staticmethod

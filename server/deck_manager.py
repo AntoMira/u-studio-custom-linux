@@ -1097,7 +1097,7 @@ class DeckManager:
         day_frac = (now.hour * 60 + now.minute) / 1440.0
         rings = [  # (color, progress)
             ((40, 200, 235), (now.timetuple().tm_yday - 1 + day_frac) / year_days),
-            (week_color, (now.day - 1 + day_frac) / month_days),
+            ((150, 225, 70), (now.day - 1 + day_frac) / month_days),
             ((255, 205, 50), day_frac),
             ((255, 70, 150), now.minute / 60.0),
         ]
@@ -1149,7 +1149,7 @@ class DeckManager:
             ("h", (70, 140, 255), now.minute / 60.0),
             ("d", (255, 205, 50), day_frac),
             ("s", (255, 130, 60), (now.weekday() + day_frac) / 7.0),
-            ("m", (150, 225, 70), (now.day - 1 + day_frac) / month_days),
+            ("m", week_color, (now.day - 1 + day_frac) / month_days),
             ("a", (160, 110, 255), (now.timetuple().tm_yday - 1 + day_frac) / year_days),
         ]
         bar_w, gap, top, bar_h = 28, 9, 10, 104

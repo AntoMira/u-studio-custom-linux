@@ -15,3 +15,6 @@ output_sim/
 .build/
 .cache/
 app.lock
+
+# Service log
+server/logs/

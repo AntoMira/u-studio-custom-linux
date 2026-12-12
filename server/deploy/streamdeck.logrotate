@@ -1,0 +1,10 @@
+# Keeps one day of the Stream Deck log
+/home/zee/code/streamdeck/server/logs/streamdeck.log {
+    su zee zee
+    daily
+    rotate 1
+    maxage 1
+    missingok
+    notifempty
+    copytruncate
+}

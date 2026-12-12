@@ -699,6 +699,9 @@ def test_hardware_icon_cache():
         first_path = os.path.join(manager.cache_dir, first)
         assert os.path.exists(first_path), "Superseded image must still exist during the grace period"
 
+        manager.update_button(index=11, label="A", device_type="light", is_on=False)
+        assert manager.active_buttons[11]['icon'] == second, "An unchanged image must not be stored again"
+
         time.sleep(1.1)
         manager.update_button(index=11, label="A", device_type="light", is_on=True)
         assert not os.path.exists(first_path), "Stale superseded image must be cleaned up"

@@ -117,6 +117,8 @@ class DeckManager:
             self._init_small_window_background()
             self.first_update = True
             self._update_timer = None
+            # Pixel data last stored per button, to skip uploading a page that would not change
+            self._last_pixels = {}
             
             # Start background asyncio loop thread
             self.loop = asyncio.new_event_loop()
@@ -171,8 +173,23 @@ class DeckManager:
         except Exception as e:
             logging.error(f"DeckManager: Failed to prepare small window background '{setting}': {e}")
 
+    def _quiet_hw_library(self):
+        """Drops the per-upload messages strmdck prints; its error messages still go through."""
+        try:
+            from strmdck.devices import ulanzi_d200
+        except ImportError:
+            return
+
+        def filtered_print(*args, **kwargs):
+            if args and str(args[0]).startswith(("send_zip", "Generating dummy string")):
+                return
+            print(*args, **kwargs)
+
+        ulanzi_d200.print = filtered_print
+
     def _connect_hw(self):
         from strmdck.device_manager import auto_connect
+        self._quiet_hw_library()
         try:
             return auto_connect()
         except Exception as e:
@@ -263,7 +280,7 @@ class DeckManager:
         try:
             # Force update_only=False to prevent D200 partial update bug that blanks other buttons
             update_only = False
-            logging.info(f"DeckManager: Uploading page to D200 (update_only={update_only}, buttons={list(buttons.keys())})...")
+            logging.debug(f"DeckManager: Uploading page to D200 (update_only={update_only}, buttons={list(buttons.keys())})...")
             deck = self.deck
             if not deck:
                 logging.warning("DeckManager: D200 not connected; button page will be sent on reconnect.")
@@ -272,6 +289,8 @@ class DeckManager:
             self.first_update = False
         except Exception as e:
             logging.error(f"DeckManager: Failed to set hardware buttons: {e}")
+            # Let the next redraw retry even if its image is the same
+            self._last_pixels.clear()
 
     def register_callback(self, callback):
         """
@@ -1648,6 +1667,10 @@ class DeckManager:
         Saves a rendered image for a grid cell into the icon cache and schedules the page upload.
         """
         try:
+            pixels = img.tobytes()
+            if self._last_pixels.get(index) == pixels:
+                return
+
             # Clean up stale cached images for this button index to prevent disk accumulation.
             # Recent files are kept: a queued USB upload may still reference an older snapshot of this button.
             now_ms = int(time.time() * 1000)
@@ -1675,6 +1698,7 @@ class DeckManager:
                 'name': '',
                 'icon': icon_name
             }
+            self._last_pixels[index] = pixels
             
             # Trigger the hardware update
             self._hw_update_buttons()

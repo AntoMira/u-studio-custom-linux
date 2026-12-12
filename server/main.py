@@ -1083,7 +1083,8 @@ class StreamDeckApp:
                 except Exception as e:
                     logging.debug(f"StreamDeckApp: Failed to fetch LHM metrics for {ip}:{port}: {e}")
 
-            time.sleep(5)
+            # Keep-awake needs data younger than 30 s, so this leaves room for one failed poll
+            time.sleep(10)
 
     def get_local_server_stats(self):
         """
@@ -1181,6 +1182,11 @@ class StreamDeckApp:
         
         while self.running:
             try:
+                if not self.deck_mgr.screen_on:
+                    last_button_update.clear()  # redraw right after the next wake
+                    time.sleep(1)
+                    continue
+
                 now = time.time()
                 for index in self.pc_monitor_buttons:
                     config = self.buttons_config.get(index)
@@ -1275,8 +1281,15 @@ class StreamDeckApp:
                 time.sleep(2)
 
     def on_screen_wake(self):
-        """Screen just turned back on: reset the idle timer and refresh data skipped while it was off."""
+        """A key press woke the screen: reset the idle timer and refresh the widgets."""
         self.reset_activity_timer()
+        self.refresh_after_wake()
+
+    def refresh_after_wake(self):
+        """
+        Refreshes data skipped while the screen was off. Automatic wakes call this directly, without
+        resetting the idle timer, so the screen goes off again as soon as the keep-awake item is gone.
+        """
         # Drop data gathered before the screen went off, as on a service restart:
         # flights show the idle placeholder and weather is fetched fresh.
         if self.flight_rotation:
@@ -1397,12 +1410,12 @@ class StreamDeckApp:
                     logging.info("StreamDeckApp: Keep-awake item active. Turning screen ON.")
                     self.deck_mgr.screen_on = True
                     self.deck_mgr.set_screen_brightness(80)
-                    self.on_screen_wake()
+                    self.refresh_after_wake()
                 elif has_window and not in_sleep_window:
                     logging.info("StreamDeckApp: Outside sleep window. Ensuring screen is ON.")
                     self.deck_mgr.screen_on = True
                     self.deck_mgr.set_screen_brightness(80)
-                    self.on_screen_wake()
+                    self.refresh_after_wake()
 
 if __name__ == "__main__":
     app = StreamDeckApp()

@@ -80,6 +80,12 @@ source venv/bin/activate
 pip install -r requirements.txt
 ```
 
+Widget text is drawn with Liberation Sans Bold, which reads well on the small keys. Without it the app falls back to the Pillow built-in font and drops the accents:
+
+```bash
+sudo apt install fonts-liberation
+```
+
 ---
 
 ### 2. Philips Hue Bridge Configuration
@@ -159,7 +165,7 @@ keep_screen_on_hue_ids: "2, 5, 6"             # Comma-separated list of Hue Ligh
 #### How the Overrides Work:
 - **Active PC Gaming / Workstation**: While your PC (`192.168.31.101`) is powered on and sending telemetry data (via LibreHardwareMonitor), the Stream Deck detects active telemetry and prevents the screen from going to sleep.
 - **Active Room Lighting**: While any of your selected Philips Hue devices (e.g. Desk Lamp `2` or Monitor Plug `6`) are turned `ON`, the Stream Deck assumes you are in the room and keeps the display illuminated.
-- **Automatic Resume**: As soon as the PC is shut down and all specified lights are turned `OFF`, the Stream Deck automatically resumes its sleep schedule.
+- **Automatic Resume**: As soon as the PC is shut down and all specified lights are turned `OFF`, the Stream Deck automatically resumes its sleep schedule. Waking the screen this way does not restart the inactivity timer (only key presses do), so if you have been idle for longer than `screen_sleep_timeout` during the sleep window, the screen goes off again right away. The PC counts as offline after 30 seconds without telemetry.
 
 ---
 
@@ -243,7 +249,7 @@ Up to 3 quotes from the free [AwesomeAPI](https://docs.awesomeapi.com.br/api-de-
 - index: 11
   device_type: "widget"
   action_type: "currency_rates"
-  label: "Cotacao"
+  label: "Cotação"
   pairs: ["USD-BRL", "EUR-BRL", "BTC-BRL"]   # "BASE-QUOTE", up to 3
   poll_interval: 60
   offline_minutes: 15
@@ -328,6 +334,7 @@ To run this application as a non-root user (without `sudo`), you must grant your
 The Stream Deck features multi-device performance monitoring widgets rendered in **3 vertical columns** (`CPU`/`MEM`/`TMP` or `GPU`/`RAM`/`TMP`). 
 
 ### Key Features & Architecture:
+- **Polling**: remote PCs are queried every 10 s; the keys are redrawn every `sync_interval` seconds and not at all while the screen is off.
 - **Local Server (`localhost`) Monitoring**: Monitors the host Linux server using physical RAM calculation (`(MemTotal - MemFree - Buffers - Cached - SReclaimable)`) and local thermal zone sensors.
 - **Per-Button Configuration**: Each button can monitor a different device by configuring its own `ip`, `port`, `sync_interval`, and optional `temp_sensor` directly under its configuration block in `server/config.yaml`.
 - **Dedicated GPU Monitor (`action_type: gpu_monitor`)**: Dedicated widget displaying GPU Core Load (`GPU`), VRAM Load (`RAM`), and GPU Temperature (`TMP`).
@@ -427,6 +434,18 @@ When `SIMULATOR_MODE=True` is enabled, the program launches an interactive conso
 You can manage the background runner daemon directly from the repository root:
 *   **Start & Enable Service:** Run `./start_service.sh` (installs and starts the systemd service to run on Linux boot).
 *   **Stop & Disable Service:** Run `./stop_service.sh` (stops and disables the background systemd service).
+*   **Restart:** Run `./restart_service.sh`, needed after changing the code or `config.yaml`.
+
+### Logs and daily rotation
+By default the service output goes to the system journal (`journalctl -u streamdeck`). To write it to `server/logs/streamdeck.log` instead, rotated daily by `logrotate` and keeping only the previous day, run once (needs `sudo`; restarts the service):
+
+```bash
+./server/deploy/install_logrotate.sh
+```
+
+The files in `server/deploy/` assume the project is in `/home/zee/code/streamdeck` and runs as user `zee`; adjust them for another setup.
+
+Button images are only uploaded to the D200 when they change.
 
 ---
 

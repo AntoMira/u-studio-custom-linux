@@ -1161,7 +1161,7 @@ class DeckManager:
         One 196x196 key with five vertical bars filling from the bottom. Each letter names what a FULL bar
         represents: h (the minutes fill an hour), d (the hours fill a day), s (the weekdays fill a week),
         m (the days fill a month) and a (the months fill a year).
-        Thin divisions mark minute/15, hour, weekday, month week and year month. Below them: HH:MM on the left, day of the month over the weekday on the right.
+        Thin divisions mark minute/15, noon, weekday, month week and year month. Below them: HH:MM on the left, day of the month over the weekday on the right.
         """
         k = 4
         W = 196 * k
@@ -1176,6 +1176,9 @@ class DeckManager:
         # Month bar: one shade of green per week (days 1-7, 8-14, ... and the remaining days).
         week_colors = [(200, 245, 100), (150, 228, 70), (100, 210, 75), (50, 190, 90), (30, 175, 125)]
         week_color = week_colors[(now.day - 1) // 7]
+        # Year bar: a slightly different purple every 3 months.
+        quarter_colors = [(215, 165, 255), (175, 115, 255), (135, 80, 240), (100, 55, 205)]
+        year_starts = [sum(calendar.monthrange(now.year, m)[1] for m in range(1, mm)) / year_days for mm in range(1, 13)]
         bars = [  # (letter, color, progress)
             ("h", (70, 140, 255), now.minute / 60.0),
             ("d", (255, 205, 50), day_frac),
@@ -1199,6 +1202,9 @@ class DeckManager:
             elif letter == "m":
                 edges = [d / month_days for d in range(0, month_days, 7)] + [1.0]
                 segs = [(week_colors[i], edges[i], edges[i + 1]) for i in range(len(edges) - 1)]
+            elif letter == "a":
+                edges = year_starts[::3] + [1.0]
+                segs = [(quarter_colors[i], edges[i], edges[i + 1]) for i in range(4)]
             else:
                 segs = [(color, 0.0, 1.0)]
             for seg_color, f0, f1 in segs:
@@ -1206,22 +1212,21 @@ class DeckManager:
                 ImageDraw.Draw(band).rectangle([0, int((top + bar_h * (1 - f1)) * k), W, int((top + bar_h * (1 - f0)) * k)], fill=255)
                 img.paste(Image.new("RGB", (W, W), tuple(int(c * 0.2) for c in seg_color)), (0, 0), ImageChops.multiply(track, band))
                 img.paste(Image.new("RGB", (W, W), seg_color), (0, 0), ImageChops.multiply(filled, band))
-        # Micro divisions (thin gaps in the background color): minute every 15, hour every 1, week every day,
-        # month every 7 days, year every month.
-        month_starts = [sum(calendar.monthrange(now.year, m)[1] for m in range(1, mm)) / year_days for mm in range(2, 13)]
+        # Micro divisions (thin gaps in the background color): minute every 15, day only at noon, week every day,
+        # month every 7 days, year every month (wider at mid-year).
         ticks = [
             [q / 4 for q in range(1, 4)],
-            [h / 24 for h in range(1, 24)],
+            [0.5],
             [d / 7 for d in range(1, 7)],
             [d / month_days for d in range(7, month_days, 7)],
-            month_starts,
+            year_starts[1:],
         ]
         tick_draw = ImageDraw.Draw(img)
         for n, fracs in enumerate(ticks):
             x = x0 + n * (bar_w + gap)
             for f in fracs:
                 y = int((top + bar_h * (1 - f)) * k)
-                half = 4 if (n == 1 and abs(f - 0.5) < 1e-9) else 2   # noon divider on the hour bar is twice as thick
+                half = 10 if (n == 4 and f == year_starts[6]) else 2   # wider gap at mid-year
                 tick_draw.rectangle([x * k, y - half, (x + bar_w) * k, y + half], fill=(0, 0, 0))
         img = img.resize((196, 196), Image.LANCZOS)
         draw = ImageDraw.Draw(img)

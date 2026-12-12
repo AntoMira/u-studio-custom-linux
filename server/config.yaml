@@ -278,7 +278,7 @@ buttons:
   - index: 11
     device_type: "widget"
     action_type: "currency_rates"    # USD / EUR / BTC quotes in BRL (free AwesomeAPI)
-    label: "Cotacao"
+    label: "Cotação"
     pairs: ["USD-BRL", "EUR-BRL", "BTC-BRL"]   # up to 3, "BASE-QUOTE"
     poll_interval: 60                # seconds between queries (min 30)
     offline_minutes: 15              # no successful query for longer than this -> OFFLINE

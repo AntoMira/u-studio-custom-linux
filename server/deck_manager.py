@@ -11,8 +11,20 @@ import unicodedata
 from flight_service import compass_point as compass_point_pt
 
 def strip_accents(text: str) -> str:
-    """The bundled Pillow font has no accented glyphs: 'Aviões' -> 'Avioes'."""
+    """Drops accents only for the fallback Pillow font, which has no such glyphs: 'Aviões' -> 'Avioes'."""
+    if os.path.exists(FONT_PATH):
+        return text or ""
     return "".join(c for c in unicodedata.normalize("NFKD", text or "") if not unicodedata.combining(c))
+
+# Bold face that stays readable at small sizes (package fonts-liberation)
+FONT_PATH = "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"
+
+def load_font(size):
+    """The D200 text font; falls back to the Pillow built-in one where it is not installed."""
+    try:
+        return ImageFont.truetype(FONT_PATH, int(size))
+    except OSError:
+        return ImageFont.load_default(size=size)
 
 # Set up logging format
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -533,7 +545,7 @@ class DeckManager:
             draw.rectangle([center_x - 13, center_y - 2, center_x + 18, center_y + 1], fill=fg_color)
             draw.rectangle([center_x - 18, center_y + 5, center_x + 13, center_y + 8], fill=fg_color)
 
-    WEEKDAYS_PT = ("SEG", "TER", "QUA", "QUI", "SEX", "SAB", "DOM")
+    WEEKDAYS_PT = ("SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM")
     # weather type -> (main color, accent for drops / bolt / flakes)
     WEATHER_ICON_COLORS = {
         "clear": ((255, 205, 50), None),
@@ -574,7 +586,7 @@ class DeckManager:
         pct = int(round(pop * 100))
         if pct < 30:
             return
-        font = ImageFont.load_default(size=16)
+        font = load_font(16)
         label = f"{pct}%"
         tw = draw.textlength(label, font=font)
         total = 10 + 4 + tw
@@ -585,7 +597,7 @@ class DeckManager:
     def _draw_weather_current(self, img, draw, current: dict, today: dict, left_w: int = 148) -> int:
         """Draws the left 'AGORA' block shared by the weather panels and returns its width."""
         height = self.SMALL_WINDOW_SIZE[1]
-        f = lambda size: ImageFont.load_default(size=size)
+        f = lambda size: load_font(size)
         white = (255, 255, 255)
         draw.text((10, 8), "AGORA", font=f(22), fill=white, anchor="lt")
         self._paste_weather_icon(img, left_w // 2, 58, current.get("type", "clear"), scale=1.3)
@@ -615,7 +627,7 @@ class DeckManager:
         width, height = self.SMALL_WINDOW_SIZE
         img = Image.new("RGB", (width, height), (0, 0, 0))
         draw = ImageDraw.Draw(img)
-        f = lambda size: ImageFont.load_default(size=size)
+        f = lambda size: load_font(size)
         white = (255, 255, 255)
 
         left_w = self._draw_weather_current(img, draw, current, today)
@@ -690,7 +702,7 @@ class DeckManager:
         draw = ImageDraw.Draw(img)
 
         # Weekday label centered over each day's run of bars (skipped when the run is too narrow)
-        label_font = ImageFont.load_default(size=16)
+        label_font = load_font(16)
         start = 0
         for i in range(1, len(hourly) + 1):
             if i == len(hourly) or hourly[i]["date"] != hourly[start]["date"]:
@@ -803,11 +815,11 @@ class DeckManager:
     @staticmethod
     def _fit_font(draw, text, max_w, size, min_size=14):
         while size > min_size:
-            font = ImageFont.load_default(size=size)
+            font = load_font(size)
             if draw.textlength(strip_accents(text), font=font) <= max_w:
                 return font
             size -= 2
-        return ImageFont.load_default(size=min_size)
+        return load_font(min_size)
 
     @staticmethod
     def _draw_centered(draw, y, text, font, fill=(255, 255, 255), cx=98):
@@ -878,7 +890,7 @@ class DeckManager:
         is_heli = flight.get("is_heli")
 
         airline = flight.get("airline") or (flight.get("airline_code") if flight.get("is_airline") else None)
-        title = airline or ("HELICOPTERO" if is_heli else "AERONAVE")
+        title = airline or ("HELICÓPTERO" if is_heli else "AERONAVE")
         accent = self.FLIGHT_AIRLINE_COLORS.get(airline or "", (70, 90, 120))
         main = flight.get("flight_number") or flight.get("registration") or flight.get("callsign") or flight.get("hex", "").upper()
 
@@ -891,7 +903,7 @@ class DeckManager:
             self._draw_centered(draw, 50, main, self._fit_font(draw, main, 184, 46), white)
 
             type_code = flight.get("type") or "?"
-            font_t = ImageFont.load_default(size=22)
+            font_t = load_font(22)
             tw = draw.textlength(type_code, font=font_t)
             x0 = 98 - (tw + 30) / 2
             self._paste_rotated_icon(img, x0 + 11, 117, is_heli, 24, 45 if not is_heli else 0, grey)
@@ -899,7 +911,7 @@ class DeckManager:
 
             route = flight.get("route") or {}
             if route.get("origin") and route.get("destination"):
-                font_r = ImageFont.load_default(size=28)
+                font_r = load_font(28)
                 o, d_ = route["origin"], route["destination"]
                 ow, dw = draw.textlength(o, font=font_r), draw.textlength(d_, font=font_r)
                 gap = 34
@@ -912,7 +924,7 @@ class DeckManager:
             else:
                 sub = flight.get("registration") if flight.get("flight_number") else flight.get("callsign")
                 if sub and sub.replace("-", "") != main.replace("-", ""):
-                    self._draw_centered(draw, 140, sub, ImageFont.load_default(size=24), white)
+                    self._draw_centered(draw, 140, sub, load_font(24), white)
         else:
             # slim bar with the same airline color + who it is, linking this screen to the first one
             tag = f"{airline} {main}" if airline else ("HELI " if is_heli else "") + main
@@ -934,7 +946,7 @@ class DeckManager:
             # north marker on the ring
             na = math.radians(-facing)
             nx, ny = cx + math.sin(na) * r, cy - math.cos(na) * r
-            font_n = ImageFont.load_default(size=13)
+            font_n = load_font(13)
             draw.ellipse([nx - 8, ny - 8, nx + 8, ny + 8], fill=self.FLIGHT_SKY if not emergency else (90, 0, 0), outline=(110, 130, 160))
             draw.text((nx - draw.textlength("N", font=font_n) / 2, ny - 8), "N", fill=(200, 210, 230), font=font_n)
             draw.ellipse([cx - 4, cy - 4, cx + 4, cy + 4], fill=(80, 200, 120))  # you
@@ -968,7 +980,7 @@ class DeckManager:
             self._paste_rotated_icon(img, px, py, is_heli, 24, heading if not is_heli else 0, (255, 215, 64))
 
             # altitude (with climb/descent arrow) and speed
-            font_b = ImageFont.load_default(size=22)
+            font_b = load_font(22)
             alt = flight.get("altitude_m")
             alt_txt = "SOLO" if flight.get("on_ground") else (f"{int(round(alt / 10.0) * 10):,} m".replace(",", ".") if alt is not None else "-- m")
             spd = flight.get("speed_kmh")
@@ -981,7 +993,7 @@ class DeckManager:
             if arrow:
                 self._draw_vertical_arrow(draw, x + aw - 6, 149, vr > 0, (80, 200, 120) if vr > 0 else (255, 160, 60))
             if spd_txt:
-                self._draw_centered(draw, 168, spd_txt, ImageFont.load_default(size=15), grey)
+                self._draw_centered(draw, 168, spd_txt, load_font(15), grey)
 
         self._draw_flight_dots(draw, idx, total, y=190 if page == 1 else 184)
         return img
@@ -992,7 +1004,7 @@ class DeckManager:
         img = Image.new("RGB", (w, h), self.FLIGHT_SKY)
         draw = ImageDraw.Draw(img)
         self._paste_rotated_icon(img, 98, 86, False, 88, 45, (235, 240, 250))
-        font_l = ImageFont.load_default(size=self.font_size_label)
+        font_l = load_font(self.font_size_label)
         self._draw_centered(draw, self.margin_label, label, font_l)
         font_s = self._fit_font(draw, status, 184, min(self.font_size_status, 24))
         color = (235, 125, 125) if status == "OFFLINE" else (255, 255, 255)
@@ -1010,11 +1022,11 @@ class DeckManager:
         img = Image.new("RGB", (w, h), bg)
         draw = ImageDraw.Draw(img)
         grey = (255, 255, 255)   # pure white: grey makes the small fonts blurry on this low-res screen
-        font_name = ImageFont.load_default(size=17)
-        font_hum = ImageFont.load_default(size=17)
+        font_name = load_font(17)
+        font_hum = load_font(17)
         top = 0
         if label:
-            self._draw_centered(draw, 3, label, ImageFont.load_default(size=18), (255, 255, 255))
+            self._draw_centered(draw, 3, label, load_font(18), (255, 255, 255))
             top = 24
         sensors = (sensors or [])[:4]
         rows = 2 if len(sensors) > 2 else 1
@@ -1026,10 +1038,10 @@ class DeckManager:
             temp, hum, trend = s.get("temperature"), s.get("humidity"), s.get("trend")
             self._draw_centered(draw, cy0 + 7, s.get("name", ""), font_name, grey, cx=cx)
             if s.get("offline"):
-                self._draw_centered(draw, cy0 + cell_h // 2 - 8, "OFFLINE", ImageFont.load_default(size=20), (235, 125, 125), cx=cx)
+                self._draw_centered(draw, cy0 + cell_h // 2 - 8, "OFFLINE", load_font(20), (235, 125, 125), cx=cx)
                 continue
             if temp is None:
-                self._draw_centered(draw, cy0 + cell_h // 2 - 14, "--", ImageFont.load_default(size=34), (255, 255, 255), cx=cx)
+                self._draw_centered(draw, cy0 + cell_h // 2 - 14, "--", load_font(34), (255, 255, 255), cx=cx)
                 continue
             color = get_color_for_temp(temp)
             # Pure blue (24 °C in the shared scale) is unreadable on a dark cell: lift it toward white.
@@ -1039,7 +1051,7 @@ class DeckManager:
             tw = draw.textlength(txt, font=font_t)
             ty = cy0 + cell_h // 2 - 20
             draw.text((cx - tw / 2 - 5, ty), txt, fill=color, font=font_t)
-            draw.text((cx + tw / 2 - 3, ty + 1), "°C", fill=color, font=ImageFont.load_default(size=15))
+            draw.text((cx + tw / 2 - 3, ty + 1), "°C", fill=color, font=load_font(15))
             # Bottom row: humidity + trend arrow (orange = warming, cyan = cooling, none = steady/unknown)
             hum_txt = f"{int(round(hum))}%" if hum is not None else ""
             arrow_w = 16 if trend else 0
@@ -1054,7 +1066,7 @@ class DeckManager:
                 self._draw_vertical_arrow(draw, x + 8, by + 3, trend > 0, (255, 150, 60) if trend > 0 else (90, 200, 255), h=15)
         return img
 
-    WEEKDAYS_FULL_PT = ["SEGUNDA-FEIRA", "TERCA-FEIRA", "QUARTA-FEIRA", "QUINTA-FEIRA", "SEXTA-FEIRA", "SABADO", "DOMINGO"]
+    WEEKDAYS_FULL_PT = ["SEGUNDA-FEIRA", "TERÇA-FEIRA", "QUARTA-FEIRA", "QUINTA-FEIRA", "SEXTA-FEIRA", "SÁBADO", "DOMINGO"]
     MONTHS_PT = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"]
 
     def render_clock_date(self, now: datetime, label: str = "") -> Image.Image:
@@ -1142,7 +1154,7 @@ class DeckManager:
         self._draw_centered(draw, 97, day_txt, font_d, rings[1][0])   # same color as the day-of-month ring
         return img
 
-    WEEKDAYS_SHORT_PT = ["SEG", "TER", "QUA", "QUI", "SEX", "SAB", "DOM"]
+    WEEKDAYS_SHORT_PT = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"]
 
     def render_time_bars(self, now: datetime) -> Image.Image:
         """
@@ -1213,9 +1225,9 @@ class DeckManager:
                 tick_draw.rectangle([x * k, y - half, (x + bar_w) * k, y + half], fill=(0, 0, 0))
         img = img.resize((196, 196), Image.LANCZOS)
         draw = ImageDraw.Draw(img)
-        font_l = ImageFont.load_default(size=17)
+        font_l = load_font(17)
         # Black initial of each weekday inside its segment of the S bar (visible only on the filled part).
-        font_i = ImageFont.load_default(size=14)
+        font_i = load_font(14)
         sx = x0 + 2 * (bar_w + gap) + bar_w / 2
         for i, ch in enumerate("STQQSSD"):
             cy = top + bar_h * (1 - (i + 0.5) / 7.0)
@@ -1230,8 +1242,8 @@ class DeckManager:
         font_t = self._fit_font(draw, time_txt, 104, 40, min_size=20)
         wd = self.WEEKDAYS_SHORT_PT[now.weekday()]
         day_txt = f"{now.day:02d}"
-        font_w = ImageFont.load_default(size=17)
-        font_d = ImageFont.load_default(size=28)
+        font_w = load_font(17)
+        font_d = load_font(28)
         # Clock + (day over weekday) are centered together horizontally.
         time_w = draw.textlength(time_txt, font=font_t)
         col_w = max(draw.textlength(wd, font=font_w), draw.textlength(day_txt, font=font_d))
@@ -1262,15 +1274,15 @@ class DeckManager:
         img = Image.new("RGB", (w, h), (0, 0, 0))
         draw = ImageDraw.Draw(img)
         if offline:
-            self._draw_centered(draw, 3, "OFFLINE", ImageFont.load_default(size=18), (235, 125, 125))
+            self._draw_centered(draw, 3, "OFFLINE", load_font(18), (235, 125, 125))
         elif label:
-            self._draw_centered(draw, 3, label, ImageFont.load_default(size=18), (255, 255, 255))
+            self._draw_centered(draw, 3, label, load_font(18), (255, 255, 255))
         top = 26
         rows = (rows or [])[:3]
         bottom = 16   # extra margin: the key bezel hides the bottom edge
         row_h = (h - top - bottom) // max(1, len(rows)) if rows else 0
-        font_name = ImageFont.load_default(size=20)
-        font_pct = ImageFont.load_default(size=15)
+        font_name = load_font(20)
+        font_pct = load_font(15)
         dim = 1.0   # OFFLINE is signaled by the red title; dimmed (grey) text would blur
         up_c, down_c = (80, 200, 120), (235, 100, 100)
         cx_val = 128   # values are centered in the area right of the name/variation column
@@ -1440,7 +1452,7 @@ class DeckManager:
             r = 30
         # Render center text (large font, e.g. for temperature display) if provided
         if center_text:
-            font_center = ImageFont.load_default(size=44)
+            font_center = load_font(44)
             c_text_w = draw.textlength(center_text, font=font_center)
             stroke_w = 1 if (is_gradient or is_weather_solid) else 0
             stroke_f = (0, 0, 0) if (is_gradient or is_weather_solid) else None
@@ -1566,13 +1578,14 @@ class DeckManager:
 
         # 4. Render Label Text (at the top)
         # Using PIL default font scaled dynamically
-        font_label = ImageFont.load_default(size=font_size_label)
+        font_label = load_font(font_size_label)
         
         # Determine text stroke for high-contrast on gradients
         stroke_w = 1 if (is_gradient or is_weather_solid) else 0
         stroke_f = (0, 0, 0) if (is_gradient or is_weather_solid) else None
 
-        # Draw label
+        # Draw label, shrinking a long one so it is not cut at the edges
+        font_label = self._fit_font(draw, label, 188, font_size_label)
         label_w = draw.textlength(label, font=font_label)
         draw.text(((width - label_w) // 2, margin_label), label, fill=fg_color, font=font_label, stroke_width=stroke_w, stroke_fill=stroke_f)
 
@@ -1591,8 +1604,8 @@ class DeckManager:
             total_cols_width = (3 * col_width) + (2 * col_gap) # 114 + 40 = 154
             left_margin = (width - total_cols_width) // 2 # 21px
 
-            font_col_title = ImageFont.load_default(size=18)
-            font_col_val = ImageFont.load_default(size=22)
+            font_col_title = load_font(18)
+            font_col_val = load_font(22)
 
             bar_top_y = 65
             bar_height = 80
@@ -1642,7 +1655,7 @@ class DeckManager:
         else:
             status_text = "OFF"
 
-        font_status = ImageFont.load_default(size=font_size_status)
+        font_status = load_font(font_size_status)
         status_w = draw.textlength(status_text, font=font_status)
         # Calculate vertically centered bottom offset relative to text height to prevent cutoff
         draw.text(((width - status_w) // 2, height - margin_status), status_text, fill=fg_color, font=font_status, stroke_width=stroke_w, stroke_fill=stroke_f)

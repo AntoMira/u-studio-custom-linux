@@ -138,6 +138,9 @@ mqtt:
 #       - "currency_rates" : Up to 3 quotes (e.g. USD-BRL, EUR-BRL, BTC-BRL) from the free AwesomeAPI, with price,
 #                            daily variation and an up/down arrow. Needs 'pairs'; optional 'poll_interval' (60) and
 #                            'offline_minutes' (15). Last quotes are stored in .cache/rates_state.json. Tap to refresh.
+#       - "calendar"       : Next events of a Google Calendar (secret iCal address in .env): name, start time and
+#                            countdown; red when about to start, green while in progress. All-day events are
+#                            ignored. Only today and tomorrow are shown. Optional 'max_events' (3), 'rotate_seconds' (5), 'calendars: [{name, color}]' (same order as the links), 'poll_interval' (300), 'soon_minutes' (15), 'offline_minutes' (30).
 #       - "flight_radar"   : Airplanes and helicopters near home (free adsb.fi ADS-B API). Shows an airplane drawing
 #                            when the sky is clear; otherwise alternates 2 screens per flight (who: airline, flight,
 #                            aircraft type, route / where: mini radar, distance, altitude, speed). Tap to refresh now.
@@ -211,6 +214,19 @@ buttons:
     target: "6"  # Replace with your actual Philips Hue Smart Plug ID
     label: "Monitor"
     icon: "plug"
+
+  - index: 3
+    device_type: "widget"
+    action_type: "calendar"          # next event from Google Calendar (GOOGLE_CALENDAR_ICS_URL in .env)
+    label: "Agenda"                   # shown when there is no event
+    calendars:                       # same order as the links in GOOGLE_CALENDAR_ICS_URL
+      - {name: "Pessoal", color: "#2F6FDB"}   # blue
+      - {name: "Mozis",   color: "#E8710A"}   # orange
+    poll_interval: 300               # seconds between downloads (min 60); tap the key to refresh now
+    max_events: 3                    # alternates between today's and tomorrow's events (1 = no rotation)
+    rotate_seconds: 5
+    soon_minutes: 15                 # turns red this long before the event
+    offline_minutes: 30              # no successful download for longer than this -> OFFLINE
 
   - index: 4
     device_type: "plug"

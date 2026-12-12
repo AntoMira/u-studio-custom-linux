@@ -1309,6 +1309,74 @@ class DeckManager:
                 draw.text((27, y0 + row_h - 25), ptxt, fill=c, font=font_pct)
         return img
 
+    def render_calendar(self, label: str, event: dict, now: datetime, offline: bool = False, soon_minutes: float = 15, color: str = None,
+                        idx: int = 0, total: int = 1) -> Image.Image:
+        """
+        One 196x196 key with an event: calendar band, event name (up to 3 lines), start time and countdown.
+        event: {"title": str, "start": timestamp, "end": timestamp} or None. The background turns red
+        when the event is about to start and green while it is in progress (red and green).
+        color: the calendar's color, drawn as a band behind the title.
+        idx/total: page dots when the key alternates between several events.
+        """
+        w = h = 196
+        bg, when, countdown, title = (0, 0, 0), "", "", ""
+        if event:
+            start = datetime.fromtimestamp(event["start"], now.tzinfo)
+            left = event["start"] - now.timestamp()
+            when = start.strftime("%H:%M")
+            title = event.get("title", "")
+            minutes = max(1, int(-(-left // 60)))
+            days = (start.date() - now.date()).days
+            if left <= 0:
+                bg, countdown = (20, 100, 55), "AGORA"
+            elif left <= soon_minutes * 60:
+                bg, countdown = (165, 35, 35), f"em {minutes} min"
+            elif days == 1:
+                countdown = "amanhã"
+            elif days > 1:
+                countdown = f"{['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'][start.weekday()]} {start:%d/%m}"
+            elif minutes < 60:
+                countdown = f"em {minutes} min"
+            else:
+                countdown = f"em {minutes // 60}h{minutes % 60:02d}"
+        img = Image.new("RGB", (w, h), bg)
+        draw = ImageDraw.Draw(img)
+        if offline:
+            self._draw_centered(draw, 3, "OFFLINE", load_font(18), (235, 125, 125))
+        else:
+            if color and event:
+                draw.rectangle((0, 0, w, 25), fill=color)
+            if label:
+                self._draw_centered(draw, 3, label, self._fit_font(draw, label, w - 16, 18))
+        if not event:
+            self._draw_centered(draw, 78, "SEM" if not offline else "--", load_font(30))
+            if not offline:
+                self._draw_centered(draw, 112, "EVENTOS", load_font(30))
+            return img
+        # Up to 3 lines of the event name; what does not fit ends with "..."
+        font = load_font(26)
+        width = lambda t: draw.textlength(strip_accents(t), font=font)
+        lines, words = [], title.split()
+        while words and len(lines) < 3:
+            line = words.pop(0)
+            while words and width(f"{line} {words[0]}") <= w - 12:
+                line = f"{line} {words.pop(0)}"
+            if width(line) > w - 12 or (len(lines) == 2 and words):
+                while line and width(line + "...") > w - 12:
+                    line = line[:-1]
+                line = line.rstrip() + "..."
+            lines.append(line)
+        top = 31 + (3 - len(lines)) * 14   # fewer lines stay centered in the same area
+        for i, line in enumerate(lines):
+            self._draw_centered(draw, top + i * 28, line, font)
+        self._draw_centered(draw, 119, when, load_font(30), (245, 248, 252))
+        # "amanhã" in yellow, so it is not mistaken for today
+        col = (255, 205, 50) if countdown == "amanhã" else (245, 248, 252)
+        self._draw_centered(draw, 151, countdown, load_font(21), col)
+        # Kept above the bottom edge, which the key bezel hides
+        self._draw_flight_dots(draw, idx, total, y=182)
+        return img
+
     def show_button_image(self, index: int, img, sim_name: str = None):
         """Shows an already rendered 196x196 image on a key (or saves it in Simulator Mode)."""
         if self.simulator_mode:

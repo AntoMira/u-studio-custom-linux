@@ -14,6 +14,7 @@ This project is a highly customizable, local Python-based controller for the **U
 9.  Show USD / EUR / BTC quotes in BRL with daily variation arrows (free [AwesomeAPI](https://docs.awesomeapi.com.br/api-de-moedas), no key).
 10. Show up to 4 MQTT temperature sensors on a single key (2x2 grid) with warming/cooling arrows and OFFLINE detection.
 11. Time widgets: five progress bars (hour, day, week, month, year), concentric progress rings, and a clock with weekday and date.
+12. Show upcoming Google Calendar events on a key (alternating when there are several), with countdown (red when about to start, green while in progress) and each calendar's color; tomorrow is highlighted in yellow.
 
 For developers and off-grid testing, the application includes a robust **Simulator Mode** that allows you to emulate button clicks from your console and writes visual screens directly to a local directory for preview.
 
@@ -40,6 +41,20 @@ Images rendered by the app itself in Simulator Mode (sample data).
 **Sensor grid, currency rates and time widgets** (left to right): `tasmota_sensors`, `currency_rates`, `time_bars`, `time_progress`, `clock_date`.
 
 ![Sensor grid, rates and time widgets](assets/widgets/new_widgets.png)
+
+**Google Calendar** (`calendar`): a today event and a tomorrow one (two pages of the rotation), one about to start, one in progress, and no events.
+
+![Google Calendar widget](assets/widgets/calendar.png)
+
+---
+
+### 📅 Calendar widget (`action_type: calendar`)
+
+1. In Google Calendar, open **Settings → your calendar → Integrate calendar** and copy the **Secret address in iCal format**.
+2. Add it to `server/.env` as `GOOGLE_CALENDAR_ICS_URL=...` (separate several calendars with commas). The address works as a password: keep it out of `config.yaml` and git.
+3. Run `pip install -r requirements.txt` and restart the service.
+
+Each page shows the event name, start time and countdown ("amanhã" in yellow). The key alternates between up to 3 timed events of today and tomorrow every 5 s (`max_events`, `rotate_seconds`; those already over are left out), downloads every 5 minutes (`poll_interval`), turns red 15 minutes before an event (`soon_minutes`) and shows OFFLINE after 30 minutes without a successful download (`offline_minutes`); all-day and cancelled events are ignored. Tap it to refresh. In `config.yaml`, `calendars: [{name, color}]` (same order as the links) sets the short name and color shown at the top.
 
 ---
 

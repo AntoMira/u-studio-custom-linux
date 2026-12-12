@@ -5,4 +5,6 @@ pillow>=9.0.0
 python-dotenv>=1.0.0
 deepdiff>=6.0.0
 paho-mqtt>=1.6.1
+icalendar>=5.0
+recurring-ical-events>=2.0
 

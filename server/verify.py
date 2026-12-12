@@ -897,6 +897,39 @@ def test_flight_radar():
     assert manager.render_flight_idle("Aviões", "SEM VOOS").size == (196, 196)
     print("✅ Flight radar validation passed successfully.")
 
+def test_calendar_widget():
+    print("Testing calendar widget...")
+    from datetime import datetime, timezone
+    from calendar_service import CalendarService
+    from deck_manager import DeckManager
+
+    def vevent(uid, extra):
+        return f"BEGIN:VEVENT\r\nUID:{uid}\r\nDTSTAMP:20260101T000000Z\r\nSUMMARY:{uid}\r\n{extra}\r\nEND:VEVENT\r\n"
+
+    ics = ("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:test\r\n"
+           + vevent("daily", "DTSTART:20260101T130000Z\r\nDTEND:20260101T140000Z\r\nRRULE:FREQ=DAILY")
+           + vevent("allday", "DTSTART;VALUE=DATE:20260310")
+           + vevent("cancelled", "DTSTART:20260310T120500Z\r\nSTATUS:CANCELLED")
+           + "END:VCALENDAR\r\n")
+    service = CalendarService(["http://example.invalid/x.ics"], timezone.utc)
+    now = datetime(2026, 3, 10, 12, 0, tzinfo=timezone.utc)
+    service.events = sorted(service.parse(ics, now), key=lambda e: e["start"])
+    assert [e["title"] for e in service.events] == ["daily"] * 7, service.events
+    first = service.events[0]
+    up = lambda t, **kw: service.upcoming(t, **kw)[0]
+    second = service.events[1]
+    assert up(now.timestamp()) == [first]
+    assert up(first["start"] + 60) == [first, second], "event in progress comes first"
+    assert up(first["end"]) == [second]
+    assert up(now.timestamp(), window_seconds=3 * 86400) == service.events[:3]
+    assert up(second["start"] - 60, window_seconds=3 * 86400, limit=2) == [second, service.events[2]]
+    assert up(now.timestamp(), window_seconds=60) == [], "nothing inside the window"
+
+    deck = DeckManager(simulator_mode=True)
+    for event in (first, None):
+        assert deck.render_calendar("Agenda", event, now).size == (196, 196)
+    print("Calendar widget OK")
+
 def run_tests():
     print("="*60)
     print("          STARTING AUTOMATED VERIFICATION SUITE")
@@ -928,6 +961,8 @@ def run_tests():
         test_weather_panel()
         print("-"*60)
         test_flight_radar()
+        print("-"*60)
+        test_calendar_widget()
         print("="*60)
         print("🎉 ALL VERIFICATION SUITE CHECKS COMPLETED SUCCESSFULLY!")
         print("="*60)

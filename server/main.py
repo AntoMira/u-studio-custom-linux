@@ -5,7 +5,7 @@ import logging
 import threading
 import fcntl
 import requests
-from datetime import datetime
+from datetime import datetime, timedelta
 import yaml
 from dotenv import load_dotenv
 
@@ -23,6 +23,7 @@ from weather_service import WeatherService
 from flight_service import FlightService, FlightRotation
 from mqtt_service import MqttService
 from rates_service import RatesService
+from calendar_service import CalendarService
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -133,6 +134,10 @@ class StreamDeckApp:
         self.rates_index = None
         self.rates_refresh = threading.Event()
         self._rates_signature = None
+        self.calendar_service = None
+        self.calendar_index = None
+        self.calendar_refresh = threading.Event()
+        self._calendar_signature = None
         self._weather_graph_signature = None
 
         # Flight radar widget (action_type: flight_radar), set up in start()
@@ -419,6 +424,36 @@ class StreamDeckApp:
                 if sig != self._rates_signature:
                     self._rates_signature = sig
                     self.deck_mgr.show_button_image(index, self.deck_mgr.render_rates(label, rows, offline), sim_name=f"rates_{index}.png")
+        elif device_type == "widget" and config.get("action_type") == "calendar":
+            now = datetime.now(self.timezone).astimezone(self.timezone)
+            event, fetched_at, offline = None, 0.0, False
+            page, total = 0, 1
+            soon = float(config.get("soon_minutes", 15))
+            if self.calendar_service:
+                # Events starting up to the end of tomorrow
+                end_of_tomorrow = datetime.combine(now.date() + timedelta(days=2), datetime.min.time(), self.timezone)
+                events, fetched_at = self.calendar_service.upcoming(
+                    now.timestamp(), soon * 60, end_of_tomorrow.timestamp() - now.timestamp() - 1, int(config.get("max_events", 3)))
+                if events:
+                    total = len(events)
+                    page = int(time.time() // max(2.0, float(config.get("rotate_seconds", 5)))) % total
+                    event = events[page]
+            offline = (not fetched_at) or (time.time() - fetched_at) > float(config.get("offline_minutes", 30)) * 60
+            # Redrawn once a minute (countdown), or when the event or the online state changes
+            title, color = label, None
+            if event:
+                # 'calendars' follows the order of the links in GOOGLE_CALENDAR_ICS_URL
+                source = event.get("source", 0)
+                styles = config.get("calendars") or []
+                style = styles[source] if source < len(styles) else {}
+                names = self.calendar_service.names
+                title = style.get("name") or (names[source] if source < len(names) else "") or label
+                color = style.get("color")
+            sig = (now.strftime("%Y-%m-%d %H:%M"), tuple(event.values()) if event else None, offline, page, total)
+            if sig != self._calendar_signature:
+                self._calendar_signature = sig
+                img = self.deck_mgr.render_calendar(title, event, now, offline, soon, color, page, total)
+                self.deck_mgr.show_button_image(index, img, sim_name=f"calendar_{index}.png")
         elif device_type == "widget" and config.get("action_type") in ("tasmota_power", "mqtt_power"):
             topic = config.get("topic") or config.get("mqtt_topic")
             max_power = float(config.get("max_power", 1000.0))
@@ -555,6 +590,9 @@ class StreamDeckApp:
         elif action_type == "currency_rates":
             logging.info(f"StreamDeckApp: Rates button {index} pressed. Refreshing now...")
             self.rates_refresh.set()
+        elif action_type == "calendar":
+            logging.info(f"StreamDeckApp: Calendar button {index} pressed. Refreshing now...")
+            self.calendar_refresh.set()
         elif action_type == "flight_radar":
             logging.info(f"StreamDeckApp: Flight radar button {index} pressed. Refreshing now...")
             self.flight_refresh.set()
@@ -631,7 +669,7 @@ class StreamDeckApp:
                             )
                     elif not self.deck_mgr.screen_on:
                         continue  # screen off: skip weather/sensor fetches
-                    elif device_type == "widget" and config.get("action_type") in ("weather", "weather_forecast", "weather_forecast+1", "weather_panel", "weather_graph", "tasmota_sensor", "mqtt_temp", "tasmota_sensors", "temp_grid", "currency_rates", "clock_date", "time_progress", "time_bars", "tasmota_power", "mqtt_power"):
+                    elif device_type == "widget" and config.get("action_type") in ("weather", "weather_forecast", "weather_forecast+1", "weather_panel", "weather_graph", "tasmota_sensor", "mqtt_temp", "tasmota_sensors", "temp_grid", "currency_rates", "calendar", "clock_date", "time_progress", "time_bars", "tasmota_power", "mqtt_power"):
                         self.update_button_state(index)
                 # Poll every dynamic sync interval configured by user
                 time.sleep(self.state_sync_interval)
@@ -698,6 +736,39 @@ class StreamDeckApp:
                     logging.error(f"StreamDeckApp: Rates update failed: {e}")
             self.rates_refresh.wait(interval)
             self.rates_refresh.clear()
+
+    def setup_calendar(self):
+        """Configures the first calendar button (Google Calendar through its secret iCal address)."""
+        for index, config in self.buttons_config.items():
+            if config.get("action_type") != "calendar":
+                continue
+            self.calendar_index = index
+            urls = os.getenv("GOOGLE_CALENDAR_ICS_URL", "").split(",")
+            service = CalendarService(urls, self.timezone, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".cache", "calendar_state.json"))
+            if not service.urls:
+                logging.warning("StreamDeckApp: Calendar button configured but GOOGLE_CALENDAR_ICS_URL is not set in .env.")
+                return
+            self.calendar_service = service
+            logging.info(f"StreamDeckApp: Calendar on button {index}: {len(service.urls)} feed(s).")
+            return
+
+    def run_calendar_daemon(self):
+        """Fetches the feeds every poll_interval seconds, keeps the countdown current and rotates the events (idle while the screen is off)."""
+        cfg = self.buttons_config.get(self.calendar_index, {})
+        interval = max(60.0, float(cfg.get("poll_interval", 300)))
+        next_fetch = 0.0
+        while self.running:
+            if self.deck_mgr.screen_on:
+                try:
+                    if time.time() >= next_fetch:
+                        next_fetch = time.time() + interval
+                        self.calendar_service.fetch()
+                    self.update_button_state(self.calendar_index)
+                except Exception as e:
+                    logging.error(f"StreamDeckApp: Calendar update failed: {type(e).__name__}")
+            if self.calendar_refresh.wait(1):
+                self.calendar_refresh.clear()
+                next_fetch = 0.0
 
     def flight_poll_interval(self) -> float:
         cfg = self.buttons_config.get(self.flight_radar_index, {})
@@ -831,6 +902,7 @@ class StreamDeckApp:
 
         self.setup_flight_radar()
         self.setup_rates()
+        self.setup_calendar()
 
         # Draw initial button states
         for index in self.buttons_config:
@@ -863,6 +935,9 @@ class StreamDeckApp:
 
         if self.rates_service:
             threading.Thread(target=self.run_rates_daemon, daemon=True).start()
+
+        if self.calendar_service:
+            threading.Thread(target=self.run_calendar_daemon, daemon=True).start()
 
         if self.flight_service:
             threading.Thread(target=self.run_flight_poll_daemon, daemon=True).start()
@@ -1301,6 +1376,7 @@ class StreamDeckApp:
         self.weather_service.clear_cache()
         self.flight_refresh.set()
         self.rates_refresh.set()
+        self.calendar_refresh.set()
 
         def refresh_widgets():
             for index, config in list(self.buttons_config.items()):

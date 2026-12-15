@@ -139,7 +139,7 @@ mqtt:
 #                            daily variation and an up/down arrow. Needs 'pairs'; optional 'poll_interval' (60) and
 #                            'offline_minutes' (15). Last quotes are stored in .cache/rates_state.json. Tap to refresh.
 #       - "calendar"       : Next events of a Google Calendar (secret iCal address in .env): name, start time and
-#                            countdown; red when about to start, green while in progress. All-day events are
+#                            countdown (up to 6 h), yellow under 1 h and red when about to start, green while in progress. All-day events are
 #                            ignored. Only today and tomorrow are shown. Optional 'max_events' (3), 'rotate_seconds' (5), 'calendars: [{name, color}]' (same order as the links), 'poll_interval' (300), 'soon_minutes' (15), 'offline_minutes' (30).
 #       - "flight_radar"   : Airplanes and helicopters near home (free adsb.fi ADS-B API). Shows an airplane drawing
 #                            when the sky is clear; otherwise alternates 2 screens per flight (who: airline, flight,
@@ -225,7 +225,7 @@ buttons:
     poll_interval: 300               # seconds between downloads (min 60); tap the key to refresh now
     max_events: 3                    # alternates between today's and tomorrow's events (1 = no rotation)
     rotate_seconds: 5
-    soon_minutes: 15                 # turns red this long before the event
+    soon_minutes: 15                 # countdown turns red this long before the event
     offline_minutes: 30              # no successful download for longer than this -> OFFLINE
 
   - index: 4

@@ -1313,32 +1313,29 @@ class DeckManager:
                         idx: int = 0, total: int = 1) -> Image.Image:
         """
         One 196x196 key with an event: calendar band, event name (up to 3 lines), start time and countdown.
-        event: {"title": str, "start": timestamp, "end": timestamp} or None. The background turns red
-        when the event is about to start and green while it is in progress (red and green).
+        event: {"title": str, "start": timestamp, "end": timestamp} or None. The countdown turns yellow
+        under 1 h and red when the event is about to start; the background is green while it is in progress.
         color: the calendar's color, drawn as a band behind the title.
         idx/total: page dots when the key alternates between several events.
         """
         w = h = 196
         bg, when, countdown, title = (0, 0, 0), "", "", ""
+        tomorrow, left = False, 0
         if event:
             start = datetime.fromtimestamp(event["start"], now.tzinfo)
             left = event["start"] - now.timestamp()
             when = start.strftime("%H:%M")
             title = event.get("title", "")
             minutes = max(1, int(-(-left // 60)))
-            days = (start.date() - now.date()).days
+            tomorrow = start.date() > now.date()
             if left <= 0:
                 bg, countdown = (20, 100, 55), "AGORA"
-            elif left <= soon_minutes * 60:
-                bg, countdown = (165, 35, 35), f"em {minutes} min"
-            elif days == 1:
-                countdown = "amanhã"
-            elif days > 1:
-                countdown = f"{['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'][start.weekday()]} {start:%d/%m}"
-            elif minutes < 60:
-                countdown = f"em {minutes} min"
             else:
-                countdown = f"em {minutes // 60}h{minutes % 60:02d}"
+                if minutes < 60:
+                    countdown = f"em {minutes} min"
+                elif left <= 6 * 3600:   # further away than that: no countdown
+                    hours = int(left // 3600) or 1
+                    countdown = f"em {hours} hora{'s' if hours > 1 else ''}"
         img = Image.new("RGB", (w, h), bg)
         draw = ImageDraw.Draw(img)
         if offline:
@@ -1369,10 +1366,18 @@ class DeckManager:
         top = 31 + (3 - len(lines)) * 14   # fewer lines stay centered in the same area
         for i, line in enumerate(lines):
             self._draw_centered(draw, top + i * 28, line, font)
-        self._draw_centered(draw, 119, when, load_font(30), (245, 248, 252))
-        # "amanhã" in yellow, so it is not mistaken for today
-        col = (255, 205, 50) if countdown == "amanhã" else (245, 248, 252)
-        self._draw_centered(draw, 151, countdown, load_font(21), col)
+        # The time is always white; the line below it carries the color: red when about to start,
+        # yellow under 1 h; "amanhã" is cyan
+        col = (245, 248, 252)
+        if left > 0:
+            if left <= soon_minutes * 60:
+                col = (255, 75, 75)
+            elif minutes < 60:
+                col = (255, 205, 50)
+            elif tomorrow:
+                countdown, col = "amanhã", (0, 215, 235)
+        self._draw_centered(draw, 113, when, load_font(40), (245, 248, 252))
+        self._draw_centered(draw, 154, countdown, load_font(22), col)
         # Kept above the bottom edge, which the key bezel hides
         self._draw_flight_dots(draw, idx, total, y=182)
         return img

@@ -14,7 +14,7 @@ This project is a highly customizable, local Python-based controller for the **U
 9.  Show USD / EUR / BTC quotes in BRL with daily variation arrows (free [AwesomeAPI](https://docs.awesomeapi.com.br/api-de-moedas), no key).
 10. Show up to 4 MQTT temperature sensors on a single key (2x2 grid) with warming/cooling arrows and OFFLINE detection.
 11. Time widgets: five progress bars (hour, day, week, month, year), concentric progress rings, and a clock with weekday and date.
-12. Show upcoming Google Calendar events on a key (alternating when there are several), with countdown (red when about to start, green while in progress) and each calendar's color; tomorrow is highlighted in yellow.
+12. Show upcoming Google Calendar events on a key (alternating when there are several), with countdown (yellow under 1 h, red when about to start; green background while in progress) and each calendar's color; tomorrow's events say "amanhã" in cyan.
 
 For developers and off-grid testing, the application includes a robust **Simulator Mode** that allows you to emulate button clicks from your console and writes visual screens directly to a local directory for preview.
 
@@ -42,7 +42,7 @@ Images rendered by the app itself in Simulator Mode (sample data).
 
 ![Sensor grid, rates and time widgets](assets/widgets/new_widgets.png)
 
-**Google Calendar** (`calendar`): a today event and a tomorrow one (two pages of the rotation), one about to start, one in progress, and no events.
+**Google Calendar** (`calendar`): hours countdown and a tomorrow event (two pages of the rotation), under 1 h, about to start, in progress, and no events.
 
 ![Google Calendar widget](assets/widgets/calendar.png)
 
@@ -54,7 +54,7 @@ Images rendered by the app itself in Simulator Mode (sample data).
 2. Add it to `server/.env` as `GOOGLE_CALENDAR_ICS_URL=...` (separate several calendars with commas). The address works as a password: keep it out of `config.yaml` and git.
 3. Run `pip install -r requirements.txt` and restart the service.
 
-Each page shows the event name, start time and countdown ("amanhã" in yellow). The key alternates between up to 3 timed events of today and tomorrow every 5 s (`max_events`, `rotate_seconds`; those already over are left out), downloads every 5 minutes (`poll_interval`), turns red 15 minutes before an event (`soon_minutes`) and shows OFFLINE after 30 minutes without a successful download (`offline_minutes`); all-day and cancelled events are ignored. Tap it to refresh. In `config.yaml`, `calendars: [{name, color}]` (same order as the links) sets the short name and color shown at the top.
+Each page shows the event name, start time and countdown (minutes under 1 h, whole hours up to 6 h, none further away; tomorrow's events say "amanhã" until 1 h before). The key alternates between up to 3 timed events of today and tomorrow every 5 s (`max_events`, `rotate_seconds`; those already over are left out), downloads every 5 minutes (`poll_interval`), turns the countdown red 15 minutes before an event (`soon_minutes`) and shows OFFLINE after 30 minutes without a successful download (`offline_minutes`); all-day and cancelled events are ignored. Tap it to refresh. In `config.yaml`, `calendars: [{name, color}]` (same order as the links) sets the short name and color shown at the top.
 
 ---
 
